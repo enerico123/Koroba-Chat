@@ -1,0 +1,197 @@
+// Tests d'intégration : lance un vrai serveur sur un port et une base temporaires.
+// Lancer : npm test (depuis backend/)
+const { test, before, after } = require('node:test')
+const assert = require('node:assert/strict')
+const { spawn } = require('node:child_process')
+const path = require('node:path')
+const os = require('node:os')
+const fs = require('node:fs')
+const { io } = require('socket.io-client')
+
+const PORT = 3100 + Math.floor(Math.random() * 500)
+const BASE = `http://localhost:${PORT}`
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'koroba-test-'))
+let server
+const sockets = []
+
+const call = async (method, url, { token, body } = {}) => {
+  const res = await fetch(BASE + url, {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {})
+    },
+    body: body ? JSON.stringify(body) : undefined
+  })
+  return { status: res.status, data: await res.json() }
+}
+
+const register = async (name) => {
+  const { status, data } = await call('POST', '/auth/register', {
+    body: { username: name, email: `${name}@test.com`, password: 'secret123' }
+  })
+  assert.equal(status, 201)
+  return data // { token, userId, username }
+}
+
+const connect = (token) =>
+  new Promise((resolve, reject) => {
+    const s = io(BASE, { auth: { token }, forceNew: true })
+    sockets.push(s)
+    s.on('connect', () => setTimeout(() => resolve(s), 100)) // laisse le serveur joindre les rooms
+    s.on('connect_error', reject)
+  })
+
+const waitFor = (socket, event, ms = 1500) =>
+  new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`timeout: ${event}`)), ms)
+    socket.once(event, (payload) => { clearTimeout(t); resolve(payload) })
+  })
+
+// true si l'événement n'arrive PAS pendant ms
+const staysSilent = (socket, event, ms = 400) =>
+  new Promise((resolve) => {
+    const handler = () => resolve(false)
+    socket.once(event, handler)
+    setTimeout(() => { socket.off(event, handler); resolve(true) }, ms)
+  })
+
+const emitAck = (socket, event, payload) =>
+  new Promise((resolve) => socket.emit(event, payload, resolve))
+
+before(async () => {
+  server = spawn(process.execPath, ['server.js'], {
+    cwd: path.join(__dirname, '..'),
+    env: { ...process.env, PORT, DB_PATH: path.join(tmpDir, 'test.db'), JWT_SECRET: 'test-secret' }
+  })
+  await new Promise((resolve, reject) => {
+    server.stdout.on('data', (d) => d.toString().includes('Serveur lancé') && resolve())
+    server.once('exit', (code) => reject(new Error(`serveur arrêté (${code})`)))
+    setTimeout(() => reject(new Error('serveur trop long à démarrer')), 8000)
+  })
+})
+
+after(async () => {
+  sockets.forEach(s => s.disconnect())
+  // Attendre l'arrêt du serveur : sous Windows la base reste verrouillée tant qu'il tourne
+  await new Promise((resolve) => { server.once('exit', resolve); server.kill() })
+  fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+})
+
+test('auth : validation, doublons, messages de login', async () => {
+  const bad = await call('POST', '/auth/register', { body: { username: 'x', email: 'nope', password: '1' } })
+  assert.equal(bad.status, 400)
+
+  await register('alice')
+  const dupName = await call('POST', '/auth/register', { body: { username: 'ALICE', email: 'other@test.com', password: 'secret123' } })
+  assert.equal(dupName.status, 400) // pseudo pris, même en changeant la casse
+
+  const noUser = await call('POST', '/auth/login', { body: { email: 'ghost@test.com', password: 'secret123' } })
+  const badPwd = await call('POST', '/auth/login', { body: { email: 'alice@test.com', password: 'wrong-pass' } })
+  assert.equal(noUser.status, 400)
+  assert.equal(noUser.data.error, badPwd.data.error) // pas de fuite sur l'existence du compte
+
+  const ok = await call('POST', '/auth/login', { body: { email: 'ALICE@test.com', password: 'secret123' } })
+  assert.equal(ok.status, 200)
+})
+
+test('routes protégées sans token ou avec un faux token', async () => {
+  assert.equal((await call('GET', '/conversations')).status, 401)
+  assert.equal((await call('GET', '/conversations', { token: 'faux' })).status, 401)
+  await assert.rejects(connect('faux'))
+})
+
+test('un non-membre ne peut ni lire, ni écrire, ni écouter une conversation', async () => {
+  const a = await register('owner')
+  const b = await register('member')
+  const c = await register('intruder')
+
+  const conv = (await call('POST', '/conversations', { token: a.token, body: { name: 'secret', members: [] } })).data
+  await call('POST', `/conversations/${conv.id}/members`, { token: a.token, body: { userId: b.userId } })
+
+  const sa = await connect(a.token)
+  const sb = await connect(b.token)
+  const sc = await connect(c.token)
+
+  // REST
+  assert.equal((await call('GET', `/messages/${conv.id}`, { token: c.token })).status, 403)
+  const rest = await call('POST', '/messages', { token: c.token, body: { conversationId: conv.id, content: 'hack' } })
+  assert.equal(rest.status, 403)
+  const add = await call('POST', `/conversations/${conv.id}/members`, { token: c.token, body: { userId: c.userId } })
+  assert.equal(add.status, 404)
+
+  // Socket : join + send refusés
+  assert.equal((await emitAck(sc, 'join_conversation', conv.id)).ok, false)
+  assert.equal((await emitAck(sc, 'send_message', { conversationId: conv.id, content: 'hack' })).ok, false)
+
+  // Un message légitime arrive aux membres, jamais à l'intrus
+  const gotA = waitFor(sa, 'new_message')
+  const gotB = waitFor(sb, 'new_message')
+  const silentC = staysSilent(sc, 'new_message')
+  const ack = await emitAck(sa, 'send_message', { conversationId: conv.id, content: 'bonjour' })
+  assert.equal(ack.ok, true)
+  assert.equal((await gotA).content, 'bonjour')
+  const msgB = await gotB
+  assert.equal(msgB.username, 'owner')
+  assert.equal(msgB.conversationId, conv.id)
+  assert.equal(await silentC, true)
+
+  // L'historique est lisible par les membres, pas par l'intrus
+  const history = await call('GET', `/messages/${conv.id}`, { token: b.token })
+  assert.equal(history.status, 200)
+  assert.equal(history.data.length, 1)
+})
+
+test('ajout de membre : temps réel, doublon, user inconnu', async () => {
+  const a = await register('admin1')
+  const b = await register('newbie')
+  const conv = (await call('POST', '/conversations', { token: a.token, body: { name: 'team' } })).data
+
+  const sb = await connect(b.token)
+  const notified = waitFor(sb, 'added_to_conversation')
+  const added = await call('POST', `/conversations/${conv.id}/members`, { token: a.token, body: { userId: b.userId } })
+  assert.equal(added.status, 201)
+  assert.equal((await notified).conversationId, conv.id)
+
+  const dup = await call('POST', `/conversations/${conv.id}/members`, { token: a.token, body: { userId: b.userId } })
+  assert.equal(dup.status, 400)
+  const ghost = await call('POST', `/conversations/${conv.id}/members`, { token: a.token, body: { userId: 99999 } })
+  assert.equal(ghost.status, 404)
+
+  // Le nouveau membre reçoit les messages SANS avoir à rejoindre la room lui-même
+  const sa = await connect(a.token)
+  const got = waitFor(sb, 'new_message')
+  await emitAck(sa, 'send_message', { conversationId: conv.id, content: 'bienvenue' })
+  assert.equal((await got).content, 'bienvenue')
+})
+
+test('POST /messages diffuse en temps réel et valide le contenu', async () => {
+  const a = await register('rest1')
+  const b = await register('rest2')
+  const conv = (await call('POST', '/conversations', { token: a.token, body: { name: 'rest', members: [b.userId] } })).data
+
+  const sb = await connect(b.token)
+  const got = waitFor(sb, 'new_message')
+  const res = await call('POST', '/messages', { token: a.token, body: { conversationId: conv.id, content: '  salut  ' } })
+  assert.equal(res.status, 201)
+  assert.equal((await got).content, 'salut') // trim
+
+  const empty = await call('POST', '/messages', { token: a.token, body: { conversationId: conv.id, content: '   ' } })
+  assert.equal(empty.status, 400)
+  const huge = await call('POST', '/messages', { token: a.token, body: { conversationId: conv.id, content: 'x'.repeat(2001) } })
+  assert.equal(huge.status, 400)
+})
+
+test('profils : email privé, modification réservée au propriétaire', async () => {
+  const a = await register('prof1')
+  const b = await register('prof2')
+
+  const own = await call('GET', `/users/${a.userId}`, { token: a.token })
+  assert.equal(own.data.email, 'prof1@test.com')
+  const other = await call('GET', `/users/${a.userId}`, { token: b.token })
+  assert.equal(other.data.email, undefined)
+
+  assert.equal((await call('PUT', `/users/${a.userId}`, { token: b.token, body: { username: 'pwned' } })).status, 403)
+  assert.equal((await call('PUT', `/users/${b.userId}`, { token: b.token, body: { username: 'prof1' } })).status, 409)
+  assert.equal((await call('PUT', `/users/${b.userId}`, { token: b.token, body: { username: 'prof2bis' } })).status, 200)
+})

@@ -205,3 +205,13 @@
 .modal span {
     color: aliceblue;
 }
+/* Messages d'erreur (ajout de membre, envoi de message) */
+.chat-erreur {
+    color: #e5736f;
+    font-size: 13px;
+    margin: 6px 0;
+}
+
+.chat-erreur-envoi {
+    padding: 0 16px;
+}
