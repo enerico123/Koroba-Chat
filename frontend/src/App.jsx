@@ -1,4 +1,5 @@
-import { useState,useEffect } from 'react'
+import { useState, useEffect } from 'react'
+import { io } from 'socket.io-client'
 import Login from './components/Login'
 import Register from './components/Register'
 import Chat from './components/Chat'
@@ -11,18 +12,7 @@ function App() {
   const [conversation, setConversation] = useState(null)
   const [isRegister, setIsRegister] = useState(false)
   const [username, setUsername] = useState(null)
-  
-  useEffect(() => {
-    if (!token || !userId) return
-    
-    fetch(`/api/users/${userId}`, {
-      headers: { 'Authorization': `Bearer ${token}` }
-    })
-    .then(res => res.json())
-    .then(data => setUsername(data.username))
-  }, [userId])
-
-  
+  const [socket, setSocket] = useState(null)
 
   const deconnexion = () => {
     setToken(null)
@@ -42,15 +32,44 @@ function App() {
         'Authorization': `Bearer ${token}`
       }
     })
-    
+
     if (response.status === 401) {
       deconnexion()  // ← renvoie au login automatiquement
       return null
     }
-    
+
     return response
   }
-  
+
+  // UNE seule connexion WebSocket pour toute l'app (partagée par Sidebar et Chat).
+  // Adresse relative : passe par le proxy Vite, donc marche aussi depuis un autre appareil.
+  useEffect(() => {
+    if (!token) return
+
+    const s = io({ auth: { token } })
+    s.on('connect_error', (err) => {
+      if (err.message === 'Token invalide') deconnexion()
+    })
+    setSocket(s)
+
+    return () => {
+      s.disconnect()
+      setSocket(null)
+    }
+  }, [token])
+
+  useEffect(() => {
+    if (!token || !userId) return
+
+    const chargerUsername = async () => {
+      const response = await fetchAvecAuth(`/api/users/${userId}`)
+      if (!response || !response.ok) return
+      const data = await response.json()
+      setUsername(data.username)
+    }
+    chargerUsername()
+  }, [userId])
+
   if (!token) {
     if(isRegister){
       return <Register onRegister={(token, userId) => {
@@ -74,25 +93,25 @@ function App() {
   return (
     <div className="app-container">
       <div className='sidebar'>
-        <Sidebar 
-        fetchAvecAuth={fetchAvecAuth} 
-        token={token}
+        <Sidebar
+        fetchAvecAuth={fetchAvecAuth}
+        socket={socket}
         username={username}
         onSelectConversation={(conv) => setConversation(conv)}
         onDeconnexion={deconnexion}/>
       </div>
-      
+
       <div className='chat'>
-        <Chat 
+        <Chat
         fetchAvecAuth={fetchAvecAuth}
-        token={token}
-        userId={userId} 
-        conversationId={conversation?.id} 
+        socket={socket}
+        userId={userId}
+        conversationId={conversation?.id}
         nomConversation={conversation?.name}/>
       </div>
     </div>
-  ) 
-  
+  )
+
 }
 
 export default App

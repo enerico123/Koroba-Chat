@@ -1,6 +1,11 @@
+require('dotenv').config()
+const path = require('path')
 const sqlite3 = require('sqlite3').verbose()
 
-const db = new sqlite3.Database('./database.db', (err) => {
+// DB_PATH permet d'utiliser une autre base (ex: tests). Par défaut : backend/database.db
+const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'database.db')
+
+const db = new sqlite3.Database(DB_PATH, (err) => {
   if (err) {
     console.error('Erreur connexion DB:', err.message)
   } else {
