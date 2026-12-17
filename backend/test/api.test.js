@@ -62,7 +62,10 @@ const emitAck = (socket, event, payload) =>
 before(async () => {
   server = spawn(process.execPath, ['server.js'], {
     cwd: path.join(__dirname, '..'),
-    env: { ...process.env, PORT, DB_PATH: path.join(tmpDir, 'test.db'), JWT_SECRET: 'test-secret' }
+    env: {
+      ...process.env, PORT, DB_PATH: path.join(tmpDir, 'test.db'), JWT_SECRET: 'test-secret',
+      LOGIN_RATE_MAX: '5', REGISTER_RATE_MAX: '1000', API_RATE_MAX: '100000'
+    }
   })
   await new Promise((resolve, reject) => {
     server.stdout.on('data', (d) => d.toString().includes('Serveur lancé') && resolve())
@@ -194,4 +197,33 @@ test('profils : email privé, modification réservée au propriétaire', async (
   assert.equal((await call('PUT', `/users/${a.userId}`, { token: b.token, body: { username: 'pwned' } })).status, 403)
   assert.equal((await call('PUT', `/users/${b.userId}`, { token: b.token, body: { username: 'prof1' } })).status, 409)
   assert.equal((await call('PUT', `/users/${b.userId}`, { token: b.token, body: { username: 'prof2bis' } })).status, 200)
+})
+
+test('un utilisateur qui spamme des messages est ralenti', async () => {
+  const a = await register('spammer')
+  const conv = (await call('POST', '/conversations', { token: a.token, body: { name: 'spam' } })).data
+  const sa = await connect(a.token)
+
+  let refuses = 0
+  for (let i = 0; i < 30; i++) {
+    const r = await emitAck(sa, 'send_message', { conversationId: conv.id, content: `m${i}` })
+    if (!r.ok) refuses++
+  }
+  assert.ok(refuses > 0, 'au moins un message doit être refusé')
+})
+
+test('CORS : aucune origine autorisée par défaut', async () => {
+  const res = await fetch(BASE + '/', { headers: { Origin: 'https://evil.example' } })
+  assert.equal(res.headers.get('access-control-allow-origin'), null)
+  assert.equal(res.headers.get('x-content-type-options'), 'nosniff') // helmet actif
+})
+
+// Doit rester le DERNIER test : il épuise la limite de tentatives de connexion de l'IP locale
+test('connexion : trop d\'échecs → 429', async () => {
+  let bloque = false
+  for (let i = 0; i < 10 && !bloque; i++) {
+    const r = await call('POST', '/auth/login', { body: { email: 'alice@test.com', password: 'mauvais-mdp' } })
+    bloque = r.status === 429
+  }
+  assert.ok(bloque, 'le serveur doit finir par répondre 429')
 })

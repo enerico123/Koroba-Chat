@@ -3,6 +3,7 @@ const { isMember, getConversationIds } = require('./services/membership')
 const { createMessage } = require('./services/messages')
 const { convRoom, userRoom } = require('./services/rooms')
 const { parseId } = require('./services/validate')
+const { createSocketLimiter } = require('./middleware/rateLimit')
 
 // Répond au client si il a fourni un callback d'acquittement
 const reply = (ack, payload) => {
@@ -10,9 +11,11 @@ const reply = (ack, payload) => {
 }
 
 // Partie 1 : Init
-const initSocket = (server) => {
+const initSocket = (server, { corsOrigins = [] } = {}) => {
   const io = require('socket.io')(server, {
-    cors: { origin: '*' }
+    // Même logique que l'API : pas de CORS par défaut (même origine), sinon liste explicite
+    cors: corsOrigins.length > 0 ? { origin: corsOrigins } : undefined,
+    maxHttpBufferSize: 1e5 // 100 Ko max par événement
   })
 
   // Partie 2 : Middleware auth : vérification avant la connexion permanente
@@ -58,7 +61,9 @@ const initSocket = (server) => {
     })
 
     // Partie 5 : Envoyer un message
+    const peutEnvoyer = createSocketLimiter()
     socket.on('send_message', async (data, ack) => {
+      if (!peutEnvoyer()) return reply(ack, { ok: false, error: 'Trop de messages, ralentis un peu' })
       try {
         const message = await createMessage({
           conversationId: data?.conversationId,

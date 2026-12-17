@@ -1,0 +1,45 @@
+const { rateLimit } = require('express-rate-limit')
+
+// Lit un nombre dans l'environnement, avec une valeur par défaut
+const num = (value, fallback) => {
+  const n = Number(value)
+  return Number.isFinite(n) && n > 0 ? n : fallback
+}
+
+const options = (windowMs, limit, error) => ({
+  windowMs,
+  limit,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error }
+})
+
+// Limite générale de l'API : par défaut 300 requêtes / minute / IP
+const apiLimiter = rateLimit(
+  options(60 * 1000, num(process.env.API_RATE_MAX, 300), 'Trop de requêtes, réessaie dans un instant')
+)
+
+// Connexion : seuls les ÉCHECS comptent (10 / 15 min / IP) → bloque le test de mots de passe en boucle
+const loginLimiter = rateLimit({
+  ...options(15 * 60 * 1000, num(process.env.LOGIN_RATE_MAX, 10), 'Trop de tentatives de connexion, réessaie dans 15 minutes'),
+  skipSuccessfulRequests: true
+})
+
+// Inscription : 10 comptes / heure / IP
+const registerLimiter = rateLimit(
+  options(60 * 60 * 1000, num(process.env.REGISTER_RATE_MAX, 10), 'Trop d\'inscriptions depuis cette adresse, réessaie plus tard')
+)
+
+// Limiteur simple pour les messages WebSocket (par socket) : 20 messages / 10 secondes
+const createSocketLimiter = (max = 20, windowMs = 10 * 1000) => {
+  let times = []
+  return () => {
+    const now = Date.now()
+    times = times.filter(t => now - t < windowMs)
+    if (times.length >= max) return false
+    times.push(now)
+    return true
+  }
+}
+
+module.exports = { apiLimiter, loginLimiter, registerLimiter, createSocketLimiter }

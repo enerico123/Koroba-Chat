@@ -1,0 +1,28 @@
+# managed by koroba-chat  (généré par deploy/install.sh — __SITE__ est remplacé à l'installation)
+__SITE__ {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		-Server
+	}
+
+	# /api/xxx -> backend /xxx (le préfixe /api est retiré, comme le proxy Vite en dev)
+	handle_path /api/* {
+		reverse_proxy 127.0.0.1:3000
+	}
+
+	# WebSocket (socket.io)
+	handle /socket.io/* {
+		reverse_proxy 127.0.0.1:3000
+	}
+
+	# Frontend compilé (SPA : toute autre URL renvoie index.html)
+	handle {
+		root * /opt/koroba-chat/frontend/dist
+		try_files {path} /index.html
+		file_server
+	}
+}

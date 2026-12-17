@@ -67,6 +67,9 @@ npm test
 ```
 Les tests lancent un vrai serveur sur un port et une base temporaires (ta base `database.db` n'est jamais touchée).
 
+## Déploiement
+Guide complet pour un serveur Ubuntu (Caddy + systemd + sauvegardes + accès à la base) : [docs/DEPLOY.md](docs/DEPLOY.md).
+
 ## Variables d'environnement (`backend/.env`)
 
 | Variable | Obligatoire | Rôle |
@@ -74,6 +77,7 @@ Les tests lancent un vrai serveur sur un port et une base temporaires (ta base `
 | `JWT_SECRET` | oui | Secret de signature des tokens (le serveur refuse de démarrer sans) |
 | `PORT` | non | Port du backend (3000 par défaut) |
 | `DB_PATH` | non | Chemin de la base SQLite (`backend/database.db` par défaut) |
+| `HOST`, `TRUST_PROXY`, `CORS_ORIGIN`, `ALLOW_REGISTRATION`, `*_RATE_MAX` | non | Production et anti-abus, voir `backend/.env.example` |
 
 ## API
 
@@ -110,8 +114,11 @@ Koroba-Chat/
 │   ├── database.js        # SQLite + création des tables
 │   ├── auth/              # register/login, JWT, hash, middleware
 │   ├── routes/            # users, conversations, messages
+│   ├── middleware/        # limitation de débit
 │   ├── services/          # logique partagée REST + socket (membership, messages, validation)
 │   └── test/              # tests d'intégration
+├── deploy/                # install.sh, update.sh, backup.sh, Caddyfile, service systemd
+├── docs/DEPLOY.md
 └── frontend/
     └── src/
         ├── App.jsx        # session, socket partagé, fetch authentifié
