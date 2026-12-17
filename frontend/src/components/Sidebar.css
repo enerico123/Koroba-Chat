@@ -103,3 +103,9 @@
     color: #e94560;
     background-color: #1c1c1c;
 }
+/* Erreur de création de groupe */
+.sidebar-erreur {
+    color: #e5736f;
+    font-size: 13px;
+    margin: 6px 12px;
+}

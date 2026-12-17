@@ -1,6 +1,7 @@
+require('dotenv').config()
 const express = require('express')
 const cors = require('cors')
-const db = require('./database')
+const helmet = require('helmet')
 const { register, login } = require('./auth/auth')
 const authMiddleware = require('./auth/middleware')
 const usersRoutes = require('./routes/users')
@@ -8,15 +9,28 @@ const conversationsRoutes = require('./routes/conversations')
 const messagesRoutes = require('./routes/messages')
 const http = require('http')
 const initSocket = require('./socket')
+const { apiLimiter, loginLimiter, registerLimiter } = require('./middleware/rateLimit')
 
 const app = express()
-const PORT = 3000
+const PORT = process.env.PORT || 3000
+const HOST = process.env.HOST // ex: 127.0.0.1 en production (derrière Caddy) ; vide = toutes les interfaces
+
+// Derrière un reverse proxy (Caddy), TRUST_PROXY=1 permet de voir la vraie IP du visiteur
+// (nécessaire pour que la limitation de débit ne compte pas tout le monde comme une seule IP)
+if (process.env.TRUST_PROXY) {
+  const v = process.env.TRUST_PROXY
+  app.set('trust proxy', /^\d+$/.test(v) ? Number(v) : v === 'true' ? true : v)
+}
+
+// Origines autorisées en CORS (liste séparée par des virgules).
+// Vide = aucune : le frontend est servi sur la même origine que l'API (proxy Vite / Caddy), donc rien à autoriser.
+const CORS_ORIGINS = (process.env.CORS_ORIGIN || '').split(',').map(o => o.trim()).filter(Boolean)
 
 // Middlewares
-app.use(cors())
-app.use(express.json())
-
-
+app.use(helmet())
+if (CORS_ORIGINS.length > 0) app.use(cors({ origin: CORS_ORIGINS }))
+app.use(express.json({ limit: '20kb' }))
+app.use(apiLimiter)
 
 // Route de test
 app.get('/', (req, res) => {
@@ -24,22 +38,36 @@ app.get('/', (req, res) => {
 })
 
 // Routes auth
-app.post('/auth/register', register)
-app.post('/auth/login', login)
+const inscriptionsOuvertes = (req, res, next) => {
+  if (process.env.ALLOW_REGISTRATION === 'false') {
+    return res.status(403).json({ error: 'Les inscriptions sont fermées' })
+  }
+  next()
+}
+app.post('/auth/register', inscriptionsOuvertes, registerLimiter, register)
+app.post('/auth/login', loginLimiter, login)
 
-// Routes users 
+// Routes users
 app.use('/users', authMiddleware, usersRoutes)
-// Routes conversation 
-app.use('/conversations',authMiddleware,conversationsRoutes)
+// Routes conversation
+app.use('/conversations', authMiddleware, conversationsRoutes)
 // Routes messages
-app.use('/messages',authMiddleware,messagesRoutes)
+app.use('/messages', authMiddleware, messagesRoutes)
+
+// Erreurs (ex: JSON invalide) : toujours répondre en JSON, jamais en page HTML
+app.use((err, req, res, next) => {
+  if (err.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'JSON invalide' })
+  }
+  console.error(err)
+  res.status(500).json({ error: 'Erreur serveur' })
+})
 
 // Lancer le serveur avec WebSocket + Rend io accessible dans les routes
 const server = http.createServer(app)
-const io = initSocket(server)
+const io = initSocket(server, { corsOrigins: CORS_ORIGINS })
 app.set('io', io)
 
-
-server.listen(PORT, () => {
-  console.log(`Serveur lancé sur http://localhost:${PORT}`)
+server.listen(PORT, HOST, () => {
+  console.log(`Serveur lancé sur http://${HOST || 'localhost'}:${PORT}`)
 })

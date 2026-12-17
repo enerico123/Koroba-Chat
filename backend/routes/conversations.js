@@ -1,71 +1,152 @@
 const express = require('express')
 const router = express.Router()
 const db = require('../database')
+const { isMember } = require('../services/membership')
+const { convRoom, userRoom } = require('../services/rooms')
+const { parseId, cleanConvName } = require('../services/validate')
 
-// GET /conversation -> liste des conversation du user 
-
-router.get('/',(req,res) => {
-    const userId = req.user.id 
-
-    db.all('SELECT c.* FROM conversations c JOIN conversation_members cm ON c.id = cm.conversation_id WHERE cm.user_id = ? ',[userId],(err,conversations) => {
-        if (err) return res.status(500).json({ error: 'Erreur serveur' })
-        res.json(conversations)
+const run = (sql, params) =>
+  new Promise((resolve, reject) => {
+    db.run(sql, params, function (err) {
+      err ? reject(err) : resolve(this)
     })
+  })
+
+const get = (sql, params) =>
+  new Promise((resolve, reject) => {
+    db.get(sql, params, (err, row) => (err ? reject(err) : resolve(row)))
+  })
+
+const all = (sql, params) =>
+  new Promise((resolve, reject) => {
+    db.all(sql, params, (err, rows) => (err ? reject(err) : resolve(rows)))
+  })
+
+// Fait entrer les sockets déjà connectés d'un user dans la room de la conv,
+// et le prévient pour que sa sidebar se mette à jour.
+const connectMember = (io, userId, conversationId) => {
+  io.in(userRoom(userId)).socketsJoin(convRoom(conversationId))
+  io.to(userRoom(userId)).emit('added_to_conversation', { conversationId })
+}
+
+// GET /conversations -> liste des conversations du user
+router.get('/', async (req, res) => {
+  try {
+    const conversations = await all(
+      `SELECT c.* FROM conversations c
+       JOIN conversation_members cm ON c.id = cm.conversation_id
+       WHERE cm.user_id = ?
+       ORDER BY c.id ASC`,
+      [req.user.id]
+    )
+    res.json(conversations)
+  } catch (err) {
+    res.status(500).json({ error: 'Erreur serveur' })
+  }
 })
 
-// POST /conversation -> crée une conversation 
-
-router.post('/', (req, res) => {
+// POST /conversations -> crée une conversation
+router.post('/', async (req, res) => {
   const userId = req.user.id
-  const { name, is_group, members } = req.body
+  const isGroup = req.body?.is_group !== false // groupe par défaut
+  const name = cleanConvName(req.body?.name)
+  const rawMembers = req.body?.members ?? []
 
-  // 1. Créer la conversation
-  db.run(
-    'INSERT INTO conversations (name, is_group, created_by) VALUES (?, ?, ?)',
-    [name, is_group, userId],
-    function(err) {
-      if (err) return res.status(500).json({ error: 'Erreur serveur' })
+  if (isGroup && !name) {
+    return res.status(400).json({ error: 'Nom de groupe invalide (1 à 100 caractères)' })
+  }
+  if (!Array.isArray(rawMembers)) {
+    return res.status(400).json({ error: 'members doit être une liste' })
+  }
 
-      const conversationId = this.lastID
-      // 2. Ajouter tous les membres + le créateur
-      const allMembers = [...members, userId]
+  // ids valides, sans doublon, sans le créateur (ajouté à part)
+  const memberIds = [...new Set(rawMembers.map(parseId))].filter(id => id !== userId)
+  if (memberIds.includes(null)) {
+    return res.status(400).json({ error: 'Id de membre invalide' })
+  }
+  if (!isGroup && memberIds.length !== 1) {
+    return res.status(400).json({ error: 'Une conversation privée a exactement un autre membre' })
+  }
 
-      allMembers.forEach(memberId => {
-        db.run(
-          'INSERT INTO conversation_members (conversation_id, user_id) VALUES (?, ?)',
-          [conversationId, memberId]
-        )
-      })
-
-      res.status(201).json({ id: conversationId, name, is_group, created_by: userId })
+  try {
+    if (memberIds.length > 0) {
+      const found = await all(
+        `SELECT id FROM users WHERE id IN (${memberIds.map(() => '?').join(',')})`,
+        memberIds
+      )
+      if (found.length !== memberIds.length) {
+        return res.status(404).json({ error: 'Un des membres est introuvable' })
+      }
     }
-  )
-})
 
-// POST /conversations/:id/members -> ajouter un membre
-router.post('/:id/members', (req, res) => {
-  const conversationId = req.params.id
-  const { userId } = req.body
-  const io = req.app.get('io')
+    // 1. Créer la conversation
+    const created = await run(
+      'INSERT INTO conversations (name, is_group, created_by) VALUES (?, ?, ?)',
+      [name, isGroup ? 1 : 0, userId]
+    )
+    const conversationId = created.lastID
 
-  // Vérifier si déjà membre
-  db.get(
-    'SELECT * FROM conversation_members WHERE conversation_id = ? AND user_id = ?',
-    [conversationId, userId],
-    (err, existing) => {
-      if (existing) return res.status(400).json({ error: 'Déjà membre du groupe' })
-
-      db.run(
+    // 2. Créateur (admin) puis les autres membres
+    await run(
+      'INSERT INTO conversation_members (conversation_id, user_id, is_admin) VALUES (?, ?, 1)',
+      [conversationId, userId]
+    )
+    for (const memberId of memberIds) {
+      await run(
         'INSERT INTO conversation_members (conversation_id, user_id) VALUES (?, ?)',
-        [conversationId, userId],
-        function(err) {
-          if (err) return res.status(500).json({ error: 'Erreur serveur' })
-          io.to(`user_${userId}`).emit('added_to_conversation', { conversationId })
-          res.status(201).json({ message: 'Membre ajouté ✅' })
-        }
+        [conversationId, memberId]
       )
     }
-  )
+
+    // 3. Temps réel : le créateur et les membres rejoignent la room tout de suite
+    const io = req.app.get('io')
+    io.in(userRoom(userId)).socketsJoin(convRoom(conversationId))
+    memberIds.forEach(memberId => connectMember(io, memberId, conversationId))
+
+    res.status(201).json({ id: conversationId, name, is_group: isGroup, created_by: userId })
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ error: 'Erreur serveur' })
+  }
+})
+
+// POST /conversations/:id/members -> ajouter un membre (réservé aux membres d'un groupe)
+router.post('/:id/members', async (req, res) => {
+  const conversationId = parseId(req.params.id)
+  const targetId = parseId(req.body?.userId)
+  if (!conversationId) return res.status(400).json({ error: 'Conversation invalide' })
+  if (!targetId) return res.status(400).json({ error: 'Utilisateur invalide' })
+
+  try {
+    // 404 (et non 403) : on ne révèle pas l'existence d'une conversation à un non-membre
+    if (!(await isMember(conversationId, req.user.id))) {
+      return res.status(404).json({ error: 'Conversation introuvable' })
+    }
+
+    const conversation = await get('SELECT is_group FROM conversations WHERE id = ?', [conversationId])
+    if (!conversation?.is_group) {
+      return res.status(400).json({ error: "Impossible d'ajouter un membre à une conversation privée" })
+    }
+
+    if (!(await get('SELECT id FROM users WHERE id = ?', [targetId]))) {
+      return res.status(404).json({ error: 'Utilisateur introuvable' })
+    }
+
+    if (await isMember(conversationId, targetId)) {
+      return res.status(400).json({ error: 'Déjà membre du groupe' })
+    }
+
+    await run(
+      'INSERT INTO conversation_members (conversation_id, user_id) VALUES (?, ?)',
+      [conversationId, targetId]
+    )
+
+    connectMember(req.app.get('io'), targetId, conversationId)
+    res.status(201).json({ message: 'Membre ajouté ✅' })
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ error: 'Erreur serveur' })
+  }
 })
 
 module.exports = router

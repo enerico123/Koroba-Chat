@@ -1,64 +1,85 @@
 const { verifyToken } = require('./auth/jwt')
-const db = require('./database')
+const { isMember, getConversationIds } = require('./services/membership')
+const { createMessage } = require('./services/messages')
+const { convRoom, userRoom } = require('./services/rooms')
+const { parseId } = require('./services/validate')
+const { createSocketLimiter } = require('./middleware/rateLimit')
 
-// Partie 1 : Init 
+// Répond au client si il a fourni un callback d'acquittement
+const reply = (ack, payload) => {
+  if (typeof ack === 'function') ack(payload)
+}
 
-const initSocket = (server) => {
+// Partie 1 : Init
+const initSocket = (server, { corsOrigins = [] } = {}) => {
   const io = require('socket.io')(server, {
-    cors: { origin: '*' }
+    // Même logique que l'API : pas de CORS par défaut (même origine), sinon liste explicite
+    cors: corsOrigins.length > 0 ? { origin: corsOrigins } : undefined,
+    maxHttpBufferSize: 1e5 // 100 Ko max par événement
   })
 
-  // CORP DANS L'INIT 
-
-  // Partie 2 : Middleware auth : verification avant la connexion permanante 
+  // Partie 2 : Middleware auth : vérification avant la connexion permanente
   io.use((socket, next) => {
-    const token = socket.handshake.auth.token
+    const token = socket.handshake.auth?.token
     try {
-      const decoded = verifyToken(token)
-      socket.user = decoded
+      socket.user = verifyToken(token)
       next()
     } catch (err) {
       next(new Error('Token invalide'))
     }
   })
-  // Partie 3 : connexion permanante 
-  io.on('connection', (socket) => {
+
+  // Partie 3 : connexion permanente
+  io.on('connection', async (socket) => {
     // Rejoindre sa room personnelle
-    socket.join(`user_${socket.user.id}`)
-    console.log(`${socket.user.username} connecté `)
+    socket.join(userRoom(socket.user.id))
 
-    // Partie 4 : Rejoindre conversation : connexion permanante pour les requetes de conv 
-    socket.on('join_conversation', (conversationId) => {
-      socket.join(conversationId)
-      console.log(`${socket.user.username} a rejoint la conv ${conversationId}`)
-    })
+    // Rejoindre automatiquement les rooms de TOUTES ses conversations
+    // (marche aussi après une reconnexion, sans rien demander au client)
+    try {
+      const conversationIds = await getConversationIds(socket.user.id)
+      conversationIds.forEach(id => socket.join(convRoom(id)))
+    } catch (err) {
+      console.error('Erreur chargement des conversations du socket:', err.message)
+    }
+    console.log(`${socket.user.username} connecté`)
 
-    // Partie 5 : Envoyer un message : connexion permanante pour les requetes de messages 
+    // Partie 4 : Rejoindre une conversation (uniquement si membre)
+    socket.on('join_conversation', async (conversationId, ack) => {
+      const id = parseId(conversationId)
+      if (!id) return reply(ack, { ok: false, error: 'Conversation invalide' })
 
-    socket.on('send_message', (data) => {
-      const { conversationId, content } = data
-      const senderId = socket.user.id
-
-      db.run(
-        'INSERT INTO messages (conversation_id, sender_id, content) VALUES (?, ?, ?)',
-        [conversationId, senderId, content],
-        function(err) {
-          if (err) return console.log('Erreur DB:', err.message)
-
-          // Envoyer le message à tous les membres de la conv
-          io.to(conversationId).emit('new_message', {
-            id: this.lastID,
-            conversationId,
-            sender_id : senderId,
-            username: socket.user.username,
-            content,
-            created_at: new Date()
-          })
+      try {
+        if (!(await isMember(id, socket.user.id))) {
+          return reply(ack, { ok: false, error: "Tu n'es pas membre de cette conversation" })
         }
-      )
+        socket.join(convRoom(id))
+        reply(ack, { ok: true })
+      } catch (err) {
+        reply(ack, { ok: false, error: 'Erreur serveur' })
+      }
     })
-    // Partie 6 : Déconnexion 
-    
+
+    // Partie 5 : Envoyer un message
+    const peutEnvoyer = createSocketLimiter()
+    socket.on('send_message', async (data, ack) => {
+      if (!peutEnvoyer()) return reply(ack, { ok: false, error: 'Trop de messages, ralentis un peu' })
+      try {
+        const message = await createMessage({
+          conversationId: data?.conversationId,
+          senderId: socket.user.id,
+          content: data?.content
+        })
+        // Diffusé à tous les membres connectés de la conv
+        io.to(convRoom(message.conversationId)).emit('new_message', message)
+        reply(ack, { ok: true, message })
+      } catch (err) {
+        if (!err.status) console.error('Erreur send_message:', err)
+        reply(ack, { ok: false, error: err.status ? err.message : 'Erreur serveur' })
+      }
+    })
+
+    // Partie 6 : Déconnexion
     socket.on('disconnect', () => {
       console.log(`${socket.user.username} déconnecté 🔴`)
     })
@@ -67,19 +88,3 @@ const initSocket = (server) => {
 }
 
 module.exports = initSocket
-
-
-
-
-
-
-
-
- 
-
-
-
-
-
-
-
