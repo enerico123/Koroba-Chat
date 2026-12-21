@@ -2,12 +2,13 @@ import { LogOut } from 'lucide-react'
 import { useApp } from '../state/AppContext'
 import { formatListTime } from '../lib/format'
 import { previewText } from '../lib/preview'
+import { typingLabel } from '../hooks/useTyping'
 import Avatar from './Avatar'
 import NewGroupForm from './NewGroupForm'
 import './Sidebar.css'
 
 export default function Sidebar() {
-  const { me, conversations, activeId, setActiveId, createGroup, onLogout, loaded } = useApp()
+  const { me, conversations, activeId, setActiveId, createGroup, onLogout, loaded, typingNames } = useApp()
 
   return (
     <aside className="sidebar">
@@ -27,6 +28,7 @@ export default function Sidebar() {
         )}
         {conversations.map((conv) => {
           const unread = conv.unread_count > 0 && conv.id !== activeId
+          const typing = typingLabel(typingNames(conv.id).filter(Boolean))
           return (
             <button key={conv.id} className={`conv-item ${conv.id === activeId ? 'active' : ''} ${unread ? 'unread' : ''}`}
                     onClick={() => setActiveId(conv.id)}>
@@ -37,7 +39,7 @@ export default function Sidebar() {
                   <span className="conv-time">{formatListTime(conv.last_message?.created_at || conv.created_at)}</span>
                 </span>
                 <span className="conv-bottom">
-                  <span className="conv-preview">{previewText(conv, me.id)}</span>
+                  <span className={`conv-preview ${typing ? 'typing' : ''}`}>{typing || previewText(conv, me.id)}</span>
                   {unread && <span className="badge">{conv.unread_count > 99 ? '99+' : conv.unread_count}</span>}
                 </span>
               </span>

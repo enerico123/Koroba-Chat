@@ -2,6 +2,8 @@ import { createContext, useContext, useMemo, useState, useEffect } from 'react'
 import { createApi } from '../api/client'
 import { useSocket } from '../hooks/useSocket'
 import { useConversations } from '../hooks/useConversations'
+import { usePresence } from '../hooks/usePresence'
+import { useTyping } from '../hooks/useTyping'
 
 const AppContext = createContext(null)
 
@@ -20,6 +22,8 @@ export function AppProvider({ session, onLogout, children }) {
   const { socket, connected } = useSocket(session.token, onLogout)
   const [me, setMe] = useState({ id: session.userId, username: null })
   const conversationsState = useConversations(api, socket, session.userId)
+  const presence = usePresence(socket)
+  const typing = useTyping(socket)
 
   useEffect(() => {
     api.get(`/users/${session.userId}`)
@@ -28,8 +32,8 @@ export function AppProvider({ session, onLogout, children }) {
   }, [api, session.userId])
 
   const value = useMemo(
-    () => ({ api, socket, connected, me, setMe, onLogout, ...conversationsState }),
-    [api, socket, connected, me, onLogout, conversationsState]
+    () => ({ api, socket, connected, me, setMe, onLogout, presence, ...typing, ...conversationsState }),
+    [api, socket, connected, me, onLogout, presence, typing, conversationsState]
   )
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>

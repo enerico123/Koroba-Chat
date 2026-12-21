@@ -4,6 +4,7 @@ const { get, all, run } = require('./db')
 const SELECT_CONVERSATIONS = `
   SELECT c.id, c.name, c.is_group, c.created_by, c.created_at,
          cm.is_admin, cm.last_read_message_id,
+         (SELECT group_concat(user_id) FROM conversation_members WHERE conversation_id = c.id) AS member_ids,
          (SELECT COUNT(*) FROM messages m
             WHERE m.conversation_id = c.id AND m.id > cm.last_read_message_id
               AND m.sender_id != @me AND m.is_deleted = 0) AS unread_count,
@@ -24,6 +25,7 @@ const shape = (row) => ({
   is_admin: !!row.is_admin,
   last_read_message_id: row.last_read_message_id,
   unread_count: row.unread_count,
+  member_ids: row.member_ids ? row.member_ids.split(',').map(Number) : [],
   last_message: row.lm_id
     ? {
         id: row.lm_id,
