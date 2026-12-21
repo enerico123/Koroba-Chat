@@ -1,41 +1,57 @@
-import { LogOut } from 'lucide-react'
+import { useState } from 'react'
+import { LogOut, Search, SquarePen } from 'lucide-react'
 import { useApp } from '../state/AppContext'
 import { formatListTime } from '../lib/format'
 import { previewText } from '../lib/preview'
 import { typingLabel } from '../hooks/useTyping'
 import Avatar from './Avatar'
-import NewGroupForm from './NewGroupForm'
+import NewChatModal from './NewChatModal'
+import { convTitle } from '../lib/conversation'
 import './Sidebar.css'
 
 export default function Sidebar() {
-  const { me, conversations, activeId, setActiveId, createGroup, onLogout, loaded, typingNames } = useApp()
+  const { me, conversations, activeId, setActiveId, onLogout, loaded, typingNames, presence } = useApp()
+  const [showNew, setShowNew] = useState(false)
+  const [filter, setFilter] = useState('')
+
+  const shown = filter.trim()
+    ? conversations.filter(c => convTitle(c).toLowerCase().includes(filter.trim().toLowerCase()))
+    : conversations
 
   return (
     <aside className="sidebar">
       <div className="sidebar-header">
         <Avatar name={me.username || '?'} size={38} />
         <span className="sidebar-username">{me.username}</span>
+        <button className="icon-btn" onClick={() => setShowNew(true)} aria-label="Nouvelle discussion" title="Nouvelle discussion">
+          <SquarePen size={18} />
+        </button>
         <button className="icon-btn" onClick={onLogout} aria-label="Se déconnecter" title="Se déconnecter">
           <LogOut size={18} />
         </button>
       </div>
 
-      <NewGroupForm onCreate={createGroup} />
+      <div className="sidebar-search">
+        <Search size={15} />
+        <input placeholder="Rechercher une conversation" value={filter} onChange={(e) => setFilter(e.target.value)} />
+      </div>
 
       <div className="conv-list">
         {loaded && conversations.length === 0 && (
-          <p className="conv-empty muted">Aucune conversation.<br />Crée un groupe pour commencer.</p>
+          <p className="conv-empty muted">Aucune conversation.<br />Clique sur ✏️ pour en commencer une.</p>
         )}
-        {conversations.map((conv) => {
+        {loaded && conversations.length > 0 && shown.length === 0 && <p className="conv-empty muted">Aucun résultat.</p>}
+        {shown.map((conv) => {
           const unread = conv.unread_count > 0 && conv.id !== activeId
           const typing = typingLabel(typingNames(conv.id).filter(Boolean))
           return (
             <button key={conv.id} className={`conv-item ${conv.id === activeId ? 'active' : ''} ${unread ? 'unread' : ''}`}
                     onClick={() => setActiveId(conv.id)}>
-              <Avatar name={conv.name || '?'} size={46} />
+              <Avatar name={convTitle(conv)} size={46}
+                      online={conv.other_user ? presence.online.has(conv.other_user.id) : undefined} />
               <span className="conv-main">
                 <span className="conv-top">
-                  <span className="conv-name">{conv.name}</span>
+                  <span className="conv-name">{convTitle(conv)}</span>
                   <span className="conv-time">{formatListTime(conv.last_message?.created_at || conv.created_at)}</span>
                 </span>
                 <span className="conv-bottom">
@@ -47,6 +63,7 @@ export default function Sidebar() {
           )
         })}
       </div>
+      {showNew && <NewChatModal onClose={() => setShowNew(false)} />}
     </aside>
   )
 }

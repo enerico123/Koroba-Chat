@@ -20,6 +20,23 @@ router.get('/', (req, res) => {
   )
 })
 
+// GET /users/contacts — les gens avec qui je partage au moins une conversation
+router.get('/contacts', (req, res) => {
+  db.all(
+    `SELECT DISTINCT u.id, u.username
+     FROM conversation_members me
+     JOIN conversation_members other ON other.conversation_id = me.conversation_id AND other.user_id != me.user_id
+     JOIN users u ON u.id = other.user_id
+     WHERE me.user_id = ?
+     ORDER BY LOWER(u.username)`,
+    [req.user.id],
+    (err, rows) => {
+      if (err) return res.status(500).json({ error: 'Erreur serveur' })
+      res.json(rows)
+    }
+  )
+})
+
 // GET /users/:id — profil d'un user (l'email n'est visible que par le propriétaire)
 router.get('/:id', (req, res) => {
   const id = parseId(req.params.id)

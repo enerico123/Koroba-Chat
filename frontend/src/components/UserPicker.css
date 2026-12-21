@@ -1,0 +1,10 @@
+.picker { display: flex; flex-direction: column; gap: 10px; }
+.picker-title { font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; margin-top: 4px; }
+.picker-list { display: flex; flex-direction: column; gap: 2px; max-height: 240px; overflow-y: auto; }
+.picker-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+  padding: 7px 8px; border-radius: var(--radius-sm);
+}
+.picker-row:hover { background: var(--surface-2); }
+.picker-row.selected { background: var(--surface-3); color: var(--accent); }
+.picker-name { flex: 1; font-weight: 500; }
