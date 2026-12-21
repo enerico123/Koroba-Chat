@@ -7,9 +7,9 @@ const SELECT_CONVERSATIONS = `
          (SELECT group_concat(user_id) FROM conversation_members WHERE conversation_id = c.id) AS member_ids,
          (SELECT COUNT(*) FROM messages m
             WHERE m.conversation_id = c.id AND m.id > cm.last_read_message_id
-              AND m.sender_id != @me AND m.is_deleted = 0) AS unread_count,
+              AND m.sender_id != @me AND m.is_deleted = 0 AND m.type != 'system') AS unread_count,
          lm.id AS lm_id, substr(lm.content, 1, 140) AS lm_content, lm.created_at AS lm_created_at,
-         lm.sender_id AS lm_sender_id, lm.is_deleted AS lm_deleted, lu.username AS lm_username,
+         lm.sender_id AS lm_sender_id, lm.is_deleted AS lm_deleted, lm.type AS lm_type, lu.username AS lm_username,
          ou.id AS ou_id, ou.username AS ou_username, ou.last_seen AS ou_last_seen
   FROM conversations c
   JOIN conversation_members cm ON cm.conversation_id = c.id AND cm.user_id = @me
@@ -38,6 +38,7 @@ const shape = (row) => ({
         username: row.lm_username,
         content: row.lm_deleted ? null : row.lm_content,
         is_deleted: !!row.lm_deleted,
+        type: row.lm_type,
         created_at: row.lm_created_at
       }
     : null
@@ -83,4 +84,12 @@ const markRead = async (conversationId, userId, upToMessageId = null) => {
   return row.last_read_message_id
 }
 
-module.exports = { listConversations, getConversationFor, markRead }
+
+// Supprime une conversation et tout ce qui en dépend
+const deleteConversation = async (conversationId) => {
+  await run('DELETE FROM messages WHERE conversation_id = ?', [conversationId])
+  await run('DELETE FROM conversation_members WHERE conversation_id = ?', [conversationId])
+  await run('DELETE FROM conversations WHERE id = ?', [conversationId])
+}
+
+module.exports = { listConversations, getConversationFor, markRead, deleteConversation }

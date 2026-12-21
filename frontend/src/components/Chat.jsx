@@ -10,11 +10,13 @@ import Avatar from './Avatar'
 import MessageList from './MessageList'
 import Composer from './Composer'
 import AddMemberModal from './AddMemberModal'
+import GroupInfoModal from './GroupInfoModal'
 import './Chat.css'
 
 export default function Chat() {
   const { active, me, presence, typingNames, sendTyping } = useApp()
   const [showAdd, setShowAdd] = useState(false)
+  const [showInfo, setShowInfo] = useState(false)
   const now = useNow()
   const { messages, loading, send } = useMessages(active?.id)
   // Position de lecture au moment où on ouvre la conversation (le séparateur ne bouge plus ensuite)
@@ -39,12 +41,15 @@ export default function Chat() {
   return (
     <section className="chat">
       <header className="chat-header">
-        <Avatar name={convTitle(active)} size={38} online={other ? presence.online.has(other.id) : undefined} />
-        <div className="chat-title">
-          <h2>{convTitle(active)}</h2>
-          {(typing || subtitle) && <span className={`chat-sub ${typing ? 'typing' : ''}`}>{typing || subtitle}</span>}
-        </div>
-        {active.is_group && (
+        <button className="chat-title-btn" onClick={() => active.is_group && setShowInfo(true)} disabled={!active.is_group}
+                aria-label={active.is_group ? 'Infos du groupe' : undefined}>
+          <Avatar name={convTitle(active)} size={38} online={other ? presence.online.has(other.id) : undefined} />
+          <div className="chat-title">
+            <h2>{convTitle(active)}</h2>
+            {(typing || subtitle) && <span className={`chat-sub ${typing ? 'typing' : ''}`}>{typing || subtitle}</span>}
+          </div>
+        </button>
+        {active.is_group && active.is_admin && (
           <button className="icon-btn" onClick={() => setShowAdd(true)} aria-label="Ajouter un membre" title="Ajouter un membre">
             <UserPlus size={19} />
           </button>
@@ -54,6 +59,7 @@ export default function Chat() {
       <MessageList key={active.id} messages={messages} meId={me.id} isGroup={!!active.is_group} loading={loading} unreadAfterId={unreadAfterId} />
       <Composer key={active.id} onSend={send} onTyping={(isTyping) => sendTyping(active.id, isTyping)} />
 
+      {showInfo && <GroupInfoModal conversation={active} onClose={() => setShowInfo(false)} />}
       {showAdd && <AddMemberModal conversation={active} onClose={() => setShowAdd(false)} />}
     </section>
   )

@@ -14,6 +14,10 @@ const renderText = (text) =>
 export default function Message({ message, mine, showSender }) {
   const date = parseServerDate(message.created_at)
 
+  if (message.type === 'system') {
+    return <div className="msg-system"><span>{message.content}</span></div>
+  }
+
   return (
     <div className={`msg-row ${mine ? 'mine' : 'other'}`}>
       <div className="msg-col">
