@@ -218,7 +218,7 @@ test('CORS : aucune origine autorisée par défaut', async () => {
   assert.equal(res.headers.get('x-content-type-options'), 'nosniff') // helmet actif
 })
 
-// Doit rester le DERNIER test : il épuise la limite de tentatives de connexion de l'IP locale
+// À placer APRÈS tous les tests qui se connectent (login) : il épuise la limite de tentatives de l'IP locale
 test('connexion : trop d\'échecs → 429', async () => {
   let bloque = false
   for (let i = 0; i < 10 && !bloque; i++) {
@@ -226,4 +226,62 @@ test('connexion : trop d\'échecs → 429', async () => {
     bloque = r.status === 429
   }
   assert.ok(bloque, 'le serveur doit finir par répondre 429')
+})
+
+test('non lus : compteur, dernier message, marquer comme lu', async () => {
+  const a = await register('unread_a')
+  const b = await register('unread_b')
+  const conv = (await call('POST', '/conversations', { token: a.token, body: { name: 'nl', members: [b.userId] } })).data
+  const sa = await connect(a.token)
+
+  const list0 = (await call('GET', '/conversations', { token: b.token })).data
+  assert.equal(list0[0].unread_count, 0)
+  assert.equal(list0[0].last_message, null)
+
+  for (const text of ['un', 'deux', 'trois']) {
+    await emitAck(sa, 'send_message', { conversationId: conv.id, content: text })
+  }
+
+  const listB = (await call('GET', '/conversations', { token: b.token })).data
+  assert.equal(listB[0].unread_count, 3)
+  assert.equal(listB[0].last_message.content, 'trois')
+  assert.equal(listB[0].last_message.username, 'unread_a')
+
+  // L'expéditeur n'a pas de non lu pour ses propres messages
+  assert.equal((await call('GET', '/conversations', { token: a.token })).data[0].unread_count, 0)
+
+  // B lit jusqu'au 2e message → il en reste 1
+  const msgs = (await call('GET', `/messages/${conv.id}`, { token: b.token })).data
+  const arr = Array.isArray(msgs) ? msgs : msgs.messages
+  await call('POST', `/conversations/${conv.id}/read`, { token: b.token, body: { messageId: arr[1].id } })
+  assert.equal((await call('GET', '/conversations', { token: b.token })).data[0].unread_count, 1)
+
+  // Le curseur ne recule jamais
+  await call('POST', `/conversations/${conv.id}/read`, { token: b.token, body: { messageId: arr[0].id } })
+  assert.equal((await call('GET', '/conversations', { token: b.token })).data[0].unread_count, 1)
+
+  // Tout lire, avec notification temps réel sur ses autres appareils
+  const sb = await connect(b.token)
+  const synced = waitFor(sb, 'conversation_read')
+  const receipt = waitFor(sa, 'read_receipt')
+  await call('POST', `/conversations/${conv.id}/read`, { token: b.token })
+  assert.equal((await synced).conversationId, conv.id)
+  assert.equal((await receipt).userId, b.userId)
+  assert.equal((await call('GET', '/conversations', { token: b.token })).data[0].unread_count, 0)
+
+  // Un membre ajouté plus tard ne voit pas l'historique comme "non lu"
+  const late = await register('unread_late')
+  await call('POST', `/conversations/${conv.id}/members`, { token: a.token, body: { userId: late.userId } })
+  assert.equal((await call('GET', '/conversations', { token: late.token })).data[0].unread_count, 0)
+
+  // Un non-membre ne peut pas toucher au curseur
+  const c = await register('unread_c')
+  assert.equal((await call('POST', `/conversations/${conv.id}/read`, { token: c.token })).status, 404)
+
+  // Répondre = avoir lu : le compteur de B reste à 0 après son propre message
+  await emitAck(sa, 'send_message', { conversationId: conv.id, content: 'quatre' })
+  assert.equal((await call('GET', '/conversations', { token: b.token })).data[0].unread_count, 1)
+  const sb2 = await emitAck(sb, 'send_message', { conversationId: conv.id, content: 'réponse' })
+  assert.equal(sb2.ok, true)
+  assert.equal((await call('GET', '/conversations', { token: b.token })).data[0].unread_count, 0)
 })

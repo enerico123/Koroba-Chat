@@ -1,10 +1,20 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { usePageActive } from './usePageActive'
 
-// Liste des conversations + conversation ouverte.
-export const useConversations = (api, socket) => {
+// Liste des conversations (non lus, dernier message, tri par activité) + conversation ouverte.
+export const useConversations = (api, socket, meId) => {
   const [conversations, setConversations] = useState([])
   const [activeId, setActiveId] = useState(null)
   const [loaded, setLoaded] = useState(false)
+  const pageActive = usePageActive()
+
+  // Les écouteurs socket lisent ces refs : pas besoin de se réabonner à chaque changement
+  const activeIdRef = useRef(null)
+  const pageActiveRef = useRef(pageActive)
+  const conversationsRef = useRef([])
+  activeIdRef.current = activeId
+  pageActiveRef.current = pageActive
+  conversationsRef.current = conversations
 
   const reload = useCallback(async () => {
     try {
@@ -17,15 +27,62 @@ export const useConversations = (api, socket) => {
 
   useEffect(() => { reload() }, [reload])
 
+  const patch = useCallback((conversationId, changes) => {
+    setConversations(prev => prev.map(c => (c.id === conversationId ? { ...c, ...changes } : c)))
+  }, [])
+
+  // Marque une conversation comme lue (affichage immédiat, puis confirmation du serveur)
+  const markRead = useCallback(async (conversationId) => {
+    patch(conversationId, { unread_count: 0 })
+    try {
+      const { last_read_message_id } = await api.post(`/conversations/${conversationId}/read`, {})
+      patch(conversationId, { last_read_message_id })
+    } catch { /* le prochain rechargement corrigera */ }
+  }, [api, patch])
+
   useEffect(() => {
     if (!socket) return
+
+    const onNewMessage = (m) => {
+      const conv = conversationsRef.current.find(c => c.id === Number(m.conversationId))
+      if (!conv) return reload() // conversation inconnue (ajout tout juste reçu)
+
+      const mine = m.sender_id === meId
+      const viewing = activeIdRef.current === conv.id && pageActiveRef.current
+      const updated = {
+        ...conv,
+        last_message: {
+          id: m.id, sender_id: m.sender_id, username: m.username,
+          content: m.content, is_deleted: false, created_at: m.created_at
+        },
+        unread_count: mine || viewing ? conv.unread_count : conv.unread_count + 1
+      }
+      // La conversation active remonte en tête de liste
+      setConversations(prev => [updated, ...prev.filter(c => c.id !== conv.id)])
+      if (viewing && !mine) markRead(conv.id)
+    }
+
+    const onConversationRead = ({ conversationId, lastReadMessageId }) =>
+      patch(conversationId, { unread_count: 0, last_read_message_id: lastReadMessageId })
+
     socket.on('added_to_conversation', reload)
     socket.on('connect', reload) // après une coupure, on a pu rater des événements
+    socket.on('new_message', onNewMessage)
+    socket.on('conversation_read', onConversationRead)
     return () => {
       socket.off('added_to_conversation', reload)
       socket.off('connect', reload)
+      socket.off('new_message', onNewMessage)
+      socket.off('conversation_read', onConversationRead)
     }
-  }, [socket, reload])
+  }, [socket, reload, patch, markRead, meId])
+
+  // Ouvrir une conversation (ou revenir sur la page) avec des non lus → on les marque lus
+  const active = conversations.find(c => c.id === activeId) || null
+  const activeUnread = active?.unread_count || 0
+  useEffect(() => {
+    if (activeId && pageActive && activeUnread > 0) markRead(activeId)
+  }, [activeId, pageActive, activeUnread, markRead])
 
   const createGroup = useCallback(async (name) => {
     const conv = await api.post('/conversations', { name, is_group: true, members: [] })
@@ -34,7 +91,7 @@ export const useConversations = (api, socket) => {
     return conv
   }, [api, reload])
 
-  const active = conversations.find(c => c.id === activeId) || null
+  const totalUnread = useMemo(() => conversations.reduce((sum, c) => sum + c.unread_count, 0), [conversations])
 
-  return { conversations, active, activeId, setActiveId, reload, createGroup, loaded }
+  return { conversations, active, activeId, setActiveId, reload, createGroup, loaded, totalUnread }
 }

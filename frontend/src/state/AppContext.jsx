@@ -18,8 +18,8 @@ export function AppProvider({ session, onLogout, children }) {
     [session.token, onLogout]
   )
   const { socket, connected } = useSocket(session.token, onLogout)
-  const conversationsState = useConversations(api, socket)
   const [me, setMe] = useState({ id: session.userId, username: null })
+  const conversationsState = useConversations(api, socket, session.userId)
 
   useEffect(() => {
     api.get(`/users/${session.userId}`)
