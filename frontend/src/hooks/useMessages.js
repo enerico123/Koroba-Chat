@@ -1,27 +1,99 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useApp } from '../state/AppContext'
 
-// Messages de la conversation ouverte : chargement + temps réel + envoi / modification / suppression.
+const PAGE = 50
+
+// Messages de la conversation ouverte : historique paginé, temps réel, rattrapage après une coupure,
+// et actions (envoyer / modifier / supprimer / réagir).
+//
+// L'écran peut montrer le bas de la conversation (cas normal) ou une fenêtre "au milieu" (après un clic
+// sur un résultat de recherche) : hasMoreAfter vaut alors true et les nouveaux messages ne sont pas
+// ajoutés à la volée (ça créerait un trou) — on les charge en descendant, ou via "Revenir en bas".
 export const useMessages = (conversationId) => {
   const { api, socket } = useApp()
   const [messages, setMessages] = useState([])
+  const [hasMoreBefore, setHasMoreBefore] = useState(false)
+  const [hasMoreAfter, setHasMoreAfter] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [loadingOlder, setLoadingOlder] = useState(false)
+  const [loadingNewer, setLoadingNewer] = useState(false)
   const [error, setError] = useState(null)
+
+  // Valeurs lues par les écouteurs et les fonctions asynchrones sans les resouscrire à chaque rendu
+  const ref = useRef({ messages: [], hasMoreAfter: false, busyOlder: false, busyNewer: false, request: 0 })
+  ref.current.messages = messages
+  ref.current.hasMoreAfter = hasMoreAfter
+
+  const url = useCallback((query) => `/messages/${conversationId}?${query}`, [conversationId])
+
+  // Chaque chargement "remplaçant" la liste prend un numéro : si on change de conversation entre-temps,
+  // la réponse en retard est ignorée.
+  const replaceWith = useCallback(async (query) => {
+    const request = ++ref.current.request
+    setLoading(true)
+    setError(null)
+    try {
+      const page = await api.get(url(query))
+      if (request !== ref.current.request) return false
+      setMessages(page.messages)
+      setHasMoreBefore(page.has_more_before)
+      setHasMoreAfter(page.has_more_after)
+      return true
+    } catch (err) {
+      if (request === ref.current.request) setError(err.message)
+      return false
+    } finally {
+      if (request === ref.current.request) setLoading(false)
+    }
+  }, [api, url])
+
+  const loadLatest = useCallback(() => replaceWith(`limit=${PAGE}`), [replaceWith])
+  const loadAround = useCallback((messageId) => replaceWith(`around=${messageId}&limit=${PAGE}`), [replaceWith])
 
   useEffect(() => {
     setMessages([])
+    setHasMoreBefore(false)
+    setHasMoreAfter(false)
     setError(null)
-    if (!conversationId) return
+    ref.current.busyOlder = ref.current.busyNewer = false
+    if (!conversationId) { ref.current.request++; return }
+    loadLatest()
+    return () => { ref.current.request++ }
+  }, [conversationId, loadLatest])
 
-    let cancelled = false // évite d'afficher les messages d'une ancienne conversation
-    setLoading(true)
-    api.get(`/messages/${conversationId}`)
-      .then((data) => { if (!cancelled && Array.isArray(data)) setMessages(data) })
-      .catch((err) => { if (!cancelled) setError(err.message) })
-      .finally(() => { if (!cancelled) setLoading(false) })
+  // Remonter l'historique
+  const loadOlder = useCallback(async () => {
+    const { messages: current, busyOlder, request } = ref.current
+    if (busyOlder || current.length === 0) return
+    ref.current.busyOlder = true
+    setLoadingOlder(true)
+    try {
+      const page = await api.get(url(`before=${current[0].id}&limit=${PAGE}`))
+      if (request !== ref.current.request) return
+      setMessages(prev => [...page.messages.filter(m => !prev.some(p => p.id === m.id)), ...prev])
+      setHasMoreBefore(page.has_more_before)
+    } catch { /* on réessaiera au prochain défilement */ } finally {
+      ref.current.busyOlder = false
+      setLoadingOlder(false)
+    }
+  }, [api, url])
 
-    return () => { cancelled = true }
-  }, [api, conversationId])
+  // Descendre (quand on est dans une fenêtre "au milieu") ou rattraper après une coupure
+  const loadNewer = useCallback(async () => {
+    const { messages: current, busyNewer, request } = ref.current
+    if (busyNewer || current.length === 0) return
+    ref.current.busyNewer = true
+    setLoadingNewer(true)
+    try {
+      const page = await api.get(url(`after=${current[current.length - 1].id}&limit=${PAGE}`))
+      if (request !== ref.current.request) return
+      setMessages(prev => [...prev, ...page.messages.filter(m => !prev.some(p => p.id === m.id))])
+      setHasMoreAfter(page.has_more_after)
+    } catch { /* idem */ } finally {
+      ref.current.busyNewer = false
+      setLoadingNewer(false)
+    }
+  }, [api, url])
 
   useEffect(() => {
     if (!socket || !conversationId) return
@@ -29,6 +101,7 @@ export const useMessages = (conversationId) => {
 
     const onNewMessage = (message) => {
       if (!here(message.conversationId)) return
+      if (ref.current.hasMoreAfter) return // on n'est pas en bas : il sera chargé en descendant
       setMessages(prev => (prev.some(m => m.id === message.id) ? prev : [...prev, message]))
     }
 
@@ -46,7 +119,7 @@ export const useMessages = (conversationId) => {
     const onDeleted = ({ id, conversationId: convId }) => {
       if (!here(convId)) return
       setMessages(prev => prev.map(m => {
-        if (m.id === id) return { ...m, is_deleted: true, content: null }
+        if (m.id === id) return { ...m, is_deleted: true, content: null, reactions: [] }
         if (m.reply_to?.id === id) return { ...m, reply_to: { ...m.reply_to, is_deleted: true, content: null } }
         return m
       }))
@@ -57,17 +130,34 @@ export const useMessages = (conversationId) => {
       setMessages(prev => prev.map(m => (m.id === messageId ? { ...m, reactions } : m)))
     }
 
+    // Reconnexion : on récupère ce qui a été envoyé pendant la coupure
+    const onReconnect = () => {
+      if (ref.current.messages.length > 0) loadNewerUntilEnd()
+    }
+    const loadNewerUntilEnd = async () => {
+      const request = ref.current.request
+      for (let i = 0; i < 10; i++) { // 10 pages max (500 messages) : au-delà, on repart du bas
+        const before = ref.current.messages.length
+        await loadNewer()
+        if (request !== ref.current.request) return
+        if (!ref.current.hasMoreAfter || ref.current.messages.length === before) return
+      }
+      loadLatest()
+    }
+
     socket.on('new_message', onNewMessage)
-    socket.on('reaction_updated', onReaction)
     socket.on('message_updated', onUpdated)
     socket.on('message_deleted', onDeleted)
+    socket.on('reaction_updated', onReaction)
+    socket.on('connect', onReconnect)
     return () => {
       socket.off('new_message', onNewMessage)
-      socket.off('reaction_updated', onReaction)
       socket.off('message_updated', onUpdated)
       socket.off('message_deleted', onDeleted)
+      socket.off('reaction_updated', onReaction)
+      socket.off('connect', onReconnect)
     }
-  }, [socket, conversationId])
+  }, [socket, conversationId, loadNewer, loadLatest])
 
   // Renvoie { ok, error }
   const send = useCallback((content, replyTo = null) => new Promise((resolve) => {
@@ -95,5 +185,8 @@ export const useMessages = (conversationId) => {
 
   const remove = useCallback((messageId) => api.delete(`/messages/${messageId}`), [api])
 
-  return { messages, loading, error, send, edit, remove, react }
+  return {
+    messages, hasMoreBefore, hasMoreAfter, loading, loadingOlder, loadingNewer, error,
+    loadOlder, loadNewer, loadLatest, loadAround, send, edit, remove, react
+  }
 }

@@ -8,6 +8,7 @@ const authMiddleware = require('./auth/middleware')
 const usersRoutes = require('./routes/users')
 const conversationsRoutes = require('./routes/conversations')
 const membersRoutes = require('./routes/members')
+const searchRoutes = require('./routes/search')
 const messagesRoutes = require('./routes/messages')
 const http = require('http')
 const initSocket = require('./socket')
@@ -56,6 +57,8 @@ app.use('/conversations/:id/members', authMiddleware, membersRoutes)
 app.use('/conversations', authMiddleware, conversationsRoutes)
 // Routes messages
 app.use('/messages', authMiddleware, messagesRoutes)
+// Routes recherche
+app.use('/search', authMiddleware, searchRoutes)
 
 // Erreurs (ex: JSON invalide) : toujours répondre en JSON, jamais en page HTML
 app.use((err, req, res, next) => {
