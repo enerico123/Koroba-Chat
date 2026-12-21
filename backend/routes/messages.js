@@ -1,8 +1,7 @@
 const express = require('express')
 const router = express.Router()
-const db = require('../database')
 const { isMember } = require('../services/membership')
-const { createMessage } = require('../services/messages')
+const { createMessage, editMessage, deleteMessage, getConversationMessages } = require('../services/messages')
 const { convRoom } = require('../services/rooms')
 const { parseId } = require('../services/validate')
 
@@ -16,19 +15,7 @@ router.get('/:conversationId', async (req, res) => {
       return res.status(403).json({ error: "Tu n'es pas membre de cette conversation" })
     }
 
-    db.all(
-      `SELECT messages.*, users.username
-       FROM messages
-       JOIN users ON messages.sender_id = users.id
-       WHERE messages.conversation_id = ?
-       ORDER BY messages.id ASC`,
-      [conversationId],
-      (err, messages) => {
-        if (err) return res.status(500).json({ error: 'Erreur serveur' })
-        // Même forme que l'événement socket 'new_message'
-        res.json(messages.map(m => ({ ...m, conversationId: m.conversation_id })))
-      }
-    )
+    res.json(await getConversationMessages(conversationId))
   } catch (err) {
     res.status(500).json({ error: 'Erreur serveur' })
   }
@@ -40,15 +27,43 @@ router.post('/', async (req, res) => {
     const message = await createMessage({
       conversationId: req.body?.conversationId,
       senderId: req.user.id,
-      content: req.body?.content
+      content: req.body?.content,
+      replyTo: req.body?.replyTo
     })
 
     req.app.get('io').to(convRoom(message.conversationId)).emit('new_message', message)
     res.status(201).json(message)
   } catch (err) {
-    if (err.status) return res.status(err.status).json({ error: err.message })
-    console.error(err)
-    res.status(500).json({ error: 'Erreur serveur' })
+    fail(res, err)
+  }
+})
+
+// Répond à une erreur métier (HttpError) ou 500
+const fail = (res, err) => {
+  if (err.status) return res.status(err.status).json({ error: err.message })
+  console.error(err)
+  res.status(500).json({ error: 'Erreur serveur' })
+}
+
+// PATCH /messages/:id { content } -> modifier son message
+router.patch('/:id', async (req, res) => {
+  try {
+    const message = await editMessage({ messageId: req.params.id, userId: req.user.id, content: req.body?.content })
+    req.app.get('io').to(convRoom(message.conversationId)).emit('message_updated', message)
+    res.json(message)
+  } catch (err) {
+    fail(res, err)
+  }
+})
+
+// DELETE /messages/:id -> supprimer (son message, ou n'importe lequel si on est admin du groupe)
+router.delete('/:id', async (req, res) => {
+  try {
+    const deleted = await deleteMessage({ messageId: req.params.id, userId: req.user.id })
+    req.app.get('io').to(convRoom(deleted.conversationId)).emit('message_deleted', deleted)
+    res.json({ ok: true })
+  } catch (err) {
+    fail(res, err)
   }
 })
 

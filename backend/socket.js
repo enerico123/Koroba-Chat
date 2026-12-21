@@ -103,7 +103,8 @@ const initSocket = (server, { corsOrigins = [] } = {}) => {
         const message = await createMessage({
           conversationId: data?.conversationId,
           senderId: me.id,
-          content: data?.content
+          content: data?.content,
+          replyTo: data?.replyTo
         })
         // Diffusé à tous les membres connectés de la conv
         io.to(convRoom(message.conversationId)).emit('new_message', message)

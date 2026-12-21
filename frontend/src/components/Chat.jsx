@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { UserPlus } from 'lucide-react'
 import { useApp } from '../state/AppContext'
 import { typingLabel } from '../hooks/useTyping'
@@ -11,6 +11,7 @@ import MessageList from './MessageList'
 import Composer from './Composer'
 import AddMemberModal from './AddMemberModal'
 import GroupInfoModal from './GroupInfoModal'
+import ConfirmModal from './ConfirmModal'
 import './Chat.css'
 
 export default function Chat() {
@@ -18,9 +19,23 @@ export default function Chat() {
   const [showAdd, setShowAdd] = useState(false)
   const [showInfo, setShowInfo] = useState(false)
   const now = useNow()
-  const { messages, loading, send } = useMessages(active?.id)
+  const { messages, loading, send, edit, remove } = useMessages(active?.id)
+  const [replyTo, setReplyTo] = useState(null)
+  const [editing, setEditing] = useState(null)
+  const [deleting, setDeleting] = useState(null)
+
+  // Changer de conversation abandonne la réponse / modification en cours
+  useEffect(() => { setReplyTo(null); setEditing(null); setDeleting(null) }, [active?.id])
   // Position de lecture au moment où on ouvre la conversation (le séparateur ne bouge plus ensuite)
   const unreadAfterId = useMemo(() => (active?.unread_count > 0 ? active.last_read_message_id : null), [active?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const startReply = useCallback((message) => { setEditing(null); setReplyTo(message) }, [])
+  const startEdit = useCallback((message) => { setReplyTo(null); setEditing(message) }, [])
+  const cancelContext = useCallback(() => { setReplyTo(null); setEditing(null) }, [])
+  const editLast = useCallback(() => {
+    const mine = [...messages].reverse().find(m => m.sender_id === me.id && m.type === 'text' && !m.is_deleted)
+    if (mine) startEdit(mine)
+  }, [messages, me.id, startEdit])
 
   if (!active) {
     return <div className="chat-empty muted">Choisis une conversation pour commencer 💬</div>
@@ -56,8 +71,30 @@ export default function Chat() {
         )}
       </header>
 
-      <MessageList key={active.id} messages={messages} meId={me.id} isGroup={!!active.is_group} loading={loading} unreadAfterId={unreadAfterId} />
-      <Composer key={active.id} onSend={send} onTyping={(isTyping) => sendTyping(active.id, isTyping)} />
+      <MessageList key={active.id} messages={messages} meId={me.id} isGroup={!!active.is_group} loading={loading}
+                   unreadAfterId={unreadAfterId}
+                   canDelete={(m) => m.sender_id === me.id || (active.is_group && active.is_admin)}
+                   onReply={startReply} onEdit={startEdit} onDelete={setDeleting} />
+      <Composer key={active.id} replyTo={replyTo} editing={editing} onCancelContext={cancelContext} onEditLast={editLast}
+                onSend={async (text) => {
+                  const result = await send(text, replyTo?.id)
+                  if (result.ok) setReplyTo(null)
+                  return result
+                }}
+                onSaveEdit={async (text) => {
+                  const result = await edit(editing.id, text)
+                  if (result.ok) setEditing(null)
+                  return result
+                }}
+                onTyping={(isTyping) => sendTyping(active.id, isTyping)} />
+
+      {deleting && (
+        <ConfirmModal title="Supprimer le message" danger confirmLabel="Supprimer"
+                      message={deleting.sender_id === me.id
+                        ? 'Ce message sera supprimé pour tout le monde. Cette action est définitive.'
+                        : `Supprimer le message de ${deleting.username} pour tout le monde ?`}
+                      onClose={() => setDeleting(null)} onConfirm={() => remove(deleting.id)} />
+      )}
 
       {showInfo && <GroupInfoModal conversation={active} onClose={() => setShowInfo(false)} />}
       {showAdd && <AddMemberModal conversation={active} onClose={() => setShowAdd(false)} />}
