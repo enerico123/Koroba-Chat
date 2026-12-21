@@ -1,3 +1,4 @@
+import { formatHour, parseServerDate } from '../lib/format'
 import './Message.css'
 
 const URL_RE = /(https?:\/\/[^\s<]+)/g
@@ -11,12 +12,15 @@ const renderText = (text) =>
   )
 
 export default function Message({ message, mine, showSender }) {
+  const date = parseServerDate(message.created_at)
+
   return (
     <div className={`msg-row ${mine ? 'mine' : 'other'}`}>
       <div className="msg-col">
         {showSender && <span className="msg-sender">{message.username}</span>}
-        <div className="msg-bubble">
-          <p className="msg-text">{renderText(message.content)}</p>
+        <div className="msg-bubble" title={date ? date.toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' }) : undefined}>
+          <span className="msg-text">{renderText(message.content)}</span>
+          {date && <time className="msg-time" dateTime={date.toISOString()}>{formatHour(date)}</time>}
         </div>
       </div>
     </div>

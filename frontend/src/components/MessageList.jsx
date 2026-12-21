@@ -1,45 +1,65 @@
-import { Fragment, useLayoutEffect, useRef } from 'react'
+import { Fragment, useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { ArrowDown } from 'lucide-react'
 import Message from './Message'
+import { formatDayLabel, isSameDay, parseServerDate } from '../lib/format'
 import './MessageList.css'
 
 const GROUP_WINDOW_MS = 5 * 60 * 1000
 
-// Liste des messages. Reste collée en bas, sauf si on a remonté l'historique.
+// Liste des messages : séparateurs de jour, groupement par auteur, collée en bas
+// (sauf si on a remonté l'historique : un bouton permet alors de redescendre).
 export default function MessageList({ messages, meId, isGroup, loading, unreadAfterId = null }) {
   const ref = useRef(null)
   const stick = useRef(true)
+  const [away, setAway] = useState(false) // true quand on n'est pas en bas
 
   const onScroll = () => {
     const el = ref.current
-    stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120
+    stick.current = nearBottom
+    setAway(!nearBottom)
   }
 
-  useLayoutEffect(() => {
+  const scrollToBottom = useCallback((smooth = false) => {
     const el = ref.current
-    if (!el) return
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' })
+  }, [])
+
+  useLayoutEffect(() => {
     const last = messages[messages.length - 1]
-    if (stick.current || last?.sender_id === meId) el.scrollTop = el.scrollHeight
-  }, [messages, meId])
+    if (stick.current || last?.sender_id === meId) scrollToBottom()
+  }, [messages, meId, scrollToBottom])
 
   return (
-    <div className="message-list" ref={ref} onScroll={onScroll}>
-      {loading && <p className="list-note muted">Chargement…</p>}
-      {!loading && messages.length === 0 && <p className="list-note muted">Aucun message. Dis bonjour 👋</p>}
-      {messages.map((message, i) => {
-        const prev = messages[i - 1]
-        const firstUnread = unreadAfterId !== null && message.id > unreadAfterId && message.sender_id !== meId &&
-          !(prev && prev.id > unreadAfterId && prev.sender_id !== meId)
-        const sameAuthor = prev && prev.sender_id === message.sender_id
-        const close = sameAuthor &&
-          Date.parse(message.created_at.replace(' ', 'T') + 'Z') - Date.parse(prev.created_at.replace(' ', 'T') + 'Z') < GROUP_WINDOW_MS
-        return (
-          <Fragment key={message.id}>
-            {firstUnread && <div className="unread-divider"><span>Nouveaux messages</span></div>}
-            <Message message={message} mine={message.sender_id === meId}
-                     showSender={isGroup && (!close || firstUnread) && message.sender_id !== meId} />
-          </Fragment>
-        )
-      })}
+    <div className="message-list-wrap">
+      <div className="message-list" ref={ref} onScroll={onScroll}>
+        {loading && <p className="list-note muted">Chargement…</p>}
+        {!loading && messages.length === 0 && <p className="list-note muted">Aucun message. Dis bonjour 👋</p>}
+        {messages.map((message, i) => {
+          const prev = messages[i - 1]
+          const date = parseServerDate(message.created_at)
+          const prevDate = prev && parseServerDate(prev.created_at)
+          const newDay = !prevDate || !date || !isSameDay(prevDate, date)
+          const sameAuthor = prev && prev.sender_id === message.sender_id
+          const close = sameAuthor && !newDay && date && prevDate && date - prevDate < GROUP_WINDOW_MS
+          const firstUnread = unreadAfterId !== null && message.id > unreadAfterId && message.sender_id !== meId &&
+            !(prev && prev.id > unreadAfterId && prev.sender_id !== meId)
+
+          return (
+            <Fragment key={message.id}>
+              {newDay && date && <div className="day-divider"><span>{formatDayLabel(date)}</span></div>}
+              {firstUnread && <div className="unread-divider"><span>Nouveaux messages</span></div>}
+              <Message message={message} mine={message.sender_id === meId}
+                       showSender={isGroup && (!close || firstUnread) && message.sender_id !== meId} />
+            </Fragment>
+          )
+        })}
+      </div>
+      {away && (
+        <button className="jump-btn" onClick={() => scrollToBottom(true)} aria-label="Aller aux derniers messages">
+          <ArrowDown size={18} />
+        </button>
+      )}
     </div>
   )
 }

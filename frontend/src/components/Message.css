@@ -1,12 +1,14 @@
 .msg-row { display: flex; padding: 1px 0; }
 .msg-row.mine { justify-content: flex-end; }
-.msg-col { display: flex; flex-direction: column; max-width: min(75%, 560px); }
+.msg-col { display: flex; flex-direction: column; max-width: min(78%, 560px); }
 .msg-row.mine .msg-col { align-items: flex-end; }
 .msg-sender { font-size: 12px; font-weight: 600; color: var(--text-muted); margin: 8px 0 2px 12px; }
 .msg-bubble {
-  padding: 8px 12px; border-radius: 18px; background: var(--bubble-other); color: var(--bubble-other-text);
+  padding: 7px 12px 6px; border-radius: 18px; background: var(--bubble-other); color: var(--bubble-other-text);
   border-bottom-left-radius: 6px; word-break: break-word; overflow-wrap: anywhere;
 }
 .msg-row.mine .msg-bubble { background: var(--bubble-me); color: var(--bubble-me-text); border-radius: 18px; border-bottom-right-radius: 6px; }
 .msg-text { white-space: pre-wrap; }
 .msg-text a { color: inherit; text-decoration: underline; }
+/* L'heure se glisse en bas à droite de la bulle, à la suite du texte */
+.msg-time { float: right; margin: 6px 0 0 10px; font-size: 11px; opacity: 0.6; line-height: 1; user-select: none; }
