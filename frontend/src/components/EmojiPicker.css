@@ -1,0 +1,10 @@
+.emoji-picker {
+  position: absolute; z-index: 30; width: 316px; max-width: calc(100vw - 24px);
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); overflow: hidden;
+}
+.emoji-tabs { display: flex; border-bottom: 1px solid var(--border); background: var(--surface); }
+.emoji-tabs button { flex: 1; padding: 7px 0; font-size: 17px; opacity: 0.55; border-bottom: 2px solid transparent; }
+.emoji-tabs button.active { opacity: 1; border-bottom-color: var(--accent); }
+.emoji-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 1px; padding: 6px; height: 214px; overflow-y: auto; }
+.emoji-grid button { font-size: 22px; line-height: 1; padding: 5px 0; border-radius: 8px; }
+.emoji-grid button:hover { background: var(--surface-3); }

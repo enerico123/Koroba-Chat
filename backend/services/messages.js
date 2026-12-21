@@ -1,6 +1,7 @@
 const { run, get, all } = require('./db')
 const { isMember } = require('./membership')
 const { cleanMessage, parseId } = require('./validate')
+const { getReactions } = require('./reactions')
 
 // Colonnes d'un message + auteur + message cité (réponse)
 const SELECT_MESSAGES = `
@@ -25,6 +26,7 @@ const shapeMessage = (row) => ({
   created_at: row.created_at,
   edited_at: row.edited_at,
   is_deleted: !!row.is_deleted,
+  reactions: [], // rempli par withReactions()
   reply_to: row.r_id
     ? {
         id: row.r_id,
@@ -36,14 +38,20 @@ const shapeMessage = (row) => ({
     : null
 })
 
+// Ajoute les réactions à une liste de messages (une seule requête pour tous)
+const withReactions = async (messages) => {
+  const byMessage = await getReactions(messages.map(m => m.id))
+  return messages.map(m => ({ ...m, reactions: byMessage.get(m.id) || [] }))
+}
+
 const getMessageById = async (id) => {
   const row = await get(`${SELECT_MESSAGES} WHERE m.id = ?`, [id])
-  return row ? shapeMessage(row) : null
+  return row ? (await withReactions([shapeMessage(row)]))[0] : null
 }
 
 // Tous les messages d'une conversation, du plus ancien au plus récent
 const getConversationMessages = async (conversationId) =>
-  (await all(`${SELECT_MESSAGES} WHERE m.conversation_id = ? ORDER BY m.id ASC`, [conversationId])).map(shapeMessage)
+  withReactions((await all(`${SELECT_MESSAGES} WHERE m.conversation_id = ? ORDER BY m.id ASC`, [conversationId])).map(shapeMessage))
 
 // Erreur avec un code HTTP, réutilisable par REST et socket
 class HttpError extends Error {
@@ -137,6 +145,7 @@ const deleteMessage = async ({ messageId, userId }) => {
     if (!me?.is_group || !me.is_admin) throw new HttpError(403, 'Tu ne peux supprimer que tes propres messages')
   }
   await run("UPDATE messages SET is_deleted = 1, content = '' WHERE id = ?", [row.id])
+  await run('DELETE FROM message_reactions WHERE message_id = ?', [row.id])
   return { id: row.id, conversationId: row.conversation_id }
 }
 

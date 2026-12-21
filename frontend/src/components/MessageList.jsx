@@ -8,7 +8,7 @@ const GROUP_WINDOW_MS = 5 * 60 * 1000
 
 // Liste des messages : séparateurs de jour, groupement par auteur, collée en bas
 // (sauf si on a remonté l'historique : un bouton permet alors de redescendre).
-export default function MessageList({ messages, meId, isGroup, loading, unreadAfterId = null, canDelete, onReply, onEdit, onDelete }) {
+export default function MessageList({ messages, meId, isGroup, loading, unreadAfterId = null, canDelete, onReply, onEdit, onDelete, onReact }) {
   const ref = useRef(null)
   const stick = useRef(true)
   const [away, setAway] = useState(false) // true quand on n'est pas en bas
@@ -58,9 +58,9 @@ export default function MessageList({ messages, meId, isGroup, loading, unreadAf
             <Fragment key={message.id}>
               {newDay && date && <div className="day-divider"><span>{formatDayLabel(date)}</span></div>}
               {firstUnread && <div className="unread-divider"><span>Nouveaux messages</span></div>}
-              <Message message={message} mine={message.sender_id === meId}
+              <Message message={message} mine={message.sender_id === meId} meId={meId}
                        showSender={isGroup && (!close || firstUnread) && message.sender_id !== meId}
-                       canDelete={canDelete(message)} onReply={onReply} onEdit={onEdit} onDelete={onDelete} onJump={jumpTo} />
+                       canDelete={canDelete(message)} onReply={onReply} onEdit={onEdit} onDelete={onDelete} onJump={jumpTo} onReact={onReact} />
             </Fragment>
           )
         })}

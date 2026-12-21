@@ -52,11 +52,18 @@ export const useMessages = (conversationId) => {
       }))
     }
 
+    const onReaction = ({ messageId, conversationId: convId, reactions }) => {
+      if (!here(convId)) return
+      setMessages(prev => prev.map(m => (m.id === messageId ? { ...m, reactions } : m)))
+    }
+
     socket.on('new_message', onNewMessage)
+    socket.on('reaction_updated', onReaction)
     socket.on('message_updated', onUpdated)
     socket.on('message_deleted', onDeleted)
     return () => {
       socket.off('new_message', onNewMessage)
+      socket.off('reaction_updated', onReaction)
       socket.off('message_updated', onUpdated)
       socket.off('message_deleted', onDeleted)
     }
@@ -79,7 +86,14 @@ export const useMessages = (conversationId) => {
     }
   }, [api])
 
+  // Pose / retire sa réaction (le serveur diffuse le nouvel état à tout le monde, nous compris)
+  const react = useCallback(async (messageId, emoji) => {
+    try {
+      await api.post(`/messages/${messageId}/reactions`, { emoji })
+    } catch { /* échec silencieux : l'état affiché reste celui du serveur */ }
+  }, [api])
+
   const remove = useCallback((messageId) => api.delete(`/messages/${messageId}`), [api])
 
-  return { messages, loading, error, send, edit, remove }
+  return { messages, loading, error, send, edit, remove, react }
 }

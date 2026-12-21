@@ -19,7 +19,7 @@ export default function Chat() {
   const [showAdd, setShowAdd] = useState(false)
   const [showInfo, setShowInfo] = useState(false)
   const now = useNow()
-  const { messages, loading, send, edit, remove } = useMessages(active?.id)
+  const { messages, loading, send, edit, remove, react } = useMessages(active?.id)
   const [replyTo, setReplyTo] = useState(null)
   const [editing, setEditing] = useState(null)
   const [deleting, setDeleting] = useState(null)
@@ -74,7 +74,8 @@ export default function Chat() {
       <MessageList key={active.id} messages={messages} meId={me.id} isGroup={!!active.is_group} loading={loading}
                    unreadAfterId={unreadAfterId}
                    canDelete={(m) => m.sender_id === me.id || (active.is_group && active.is_admin)}
-                   onReply={startReply} onEdit={startEdit} onDelete={setDeleting} />
+                   onReply={startReply} onEdit={startEdit} onDelete={setDeleting}
+                   onReact={(message, emoji) => react(message.id, emoji)} />
       <Composer key={active.id} replyTo={replyTo} editing={editing} onCancelContext={cancelContext} onEditLast={editLast}
                 onSend={async (text) => {
                   const result = await send(text, replyTo?.id)
