@@ -1,17 +1,24 @@
 import './Message.css'
 
-function Message({ message, userId }) {
-  // console.log('sender_id:', message.sender_id, 'userId:', userId)
-  const estMoi = Number(message.sender_id) === Number(userId)
+const URL_RE = /(https?:\/\/[^\s<]+)/g
 
+// Texte avec liens cliquables (http/https uniquement, jamais d'HTML injecté).
+const renderText = (text) =>
+  text.split(URL_RE).map((part, i) =>
+    /^https?:\/\//.test(part)
+      ? <a key={i} href={part} target="_blank" rel="noopener noreferrer">{part}</a>
+      : part
+  )
+
+export default function Message({ message, mine, showSender }) {
   return (
-    <div className={estMoi ? "msg-container moi-container" : "msg-container autre-container"}>
-    <span className="username">{message.username}</span>
-    <div className={estMoi ? "msg moi" : "msg autre"}>
-      <p className='msg-content'>{message.content}</p>
+    <div className={`msg-row ${mine ? 'mine' : 'other'}`}>
+      <div className="msg-col">
+        {showSender && <span className="msg-sender">{message.username}</span>}
+        <div className="msg-bubble">
+          <p className="msg-text">{renderText(message.content)}</p>
+        </div>
+      </div>
     </div>
-  </div>
   )
 }
-
-export default Message
