@@ -1,5 +1,5 @@
 const db = require('../database')
-const { isMember, getMemberIds } = require('./membership')
+const { isMember } = require('./membership')
 const { cleanMessage, parseId } = require('./validate')
 
 // Erreur avec un code HTTP, réutilisable par REST et socket
@@ -23,7 +23,7 @@ const get = (sql, params) =>
   })
 
 // Point d'entrée UNIQUE pour créer un message (REST et WebSocket passent par là) :
-// valide, vérifie l'appartenance, enregistre le message + message_status,
+// valide, vérifie l'appartenance, enregistre le message,
 // et renvoie le message tel qu'il doit être diffusé.
 const createMessage = async ({ conversationId, senderId, content }) => {
   const convId = parseId(conversationId)
@@ -39,17 +39,6 @@ const createMessage = async ({ conversationId, senderId, content }) => {
   const inserted = await run(
     'INSERT INTO messages (conversation_id, sender_id, content) VALUES (?, ?, ?)',
     [convId, senderId, text]
-  )
-
-  // Un statut par membre : lu pour l'expéditeur, non lu (seen_at NULL) pour les autres
-  const members = await getMemberIds(convId)
-  await Promise.all(
-    members.map(userId =>
-      run(
-        'INSERT INTO message_status (message_id, user_id, seen_at) VALUES (?, ?, ?)',
-        [inserted.lastID, userId, userId === senderId ? new Date().toISOString() : null]
-      )
-    )
   )
 
   const row = await get(

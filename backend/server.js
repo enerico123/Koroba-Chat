@@ -1,4 +1,5 @@
 require('dotenv').config()
+const db = require('./database')
 const express = require('express')
 const cors = require('cors')
 const helmet = require('helmet')
@@ -68,6 +69,14 @@ const server = http.createServer(app)
 const io = initSocket(server, { corsOrigins: CORS_ORIGINS })
 app.set('io', io)
 
-server.listen(PORT, HOST, () => {
-  console.log(`Serveur lancé sur http://${HOST || 'localhost'}:${PORT}`)
-})
+// On n'accepte du trafic qu'une fois la base prête (tables + migrations appliquées)
+db.ready
+  .then(() => {
+    server.listen(PORT, HOST, () => {
+      console.log(`Serveur lancé sur http://${HOST || 'localhost'}:${PORT}`)
+    })
+  })
+  .catch((err) => {
+    console.error('Impossible de préparer la base de données :', err.message)
+    process.exit(1)
+  })
