@@ -1,0 +1,25 @@
+/* Variables de design. Tout le reste de l'interface s'appuie dessus (thème sombre par défaut). */
+:root {
+  --bg: #0d0f14;
+  --surface: #151822;
+  --surface-2: #1c202c;
+  --surface-3: #262b3a;
+  --border: #2a3040;
+  --text: #e9ecf3;
+  --text-muted: #8f99ad;
+  --accent: #6d8dff;
+  --accent-strong: #5473f0;
+  --accent-contrast: #ffffff;
+  --bubble-me: #4c6ae8;
+  --bubble-me-text: #ffffff;
+  --bubble-other: #1f2432;
+  --bubble-other-text: #e9ecf3;
+  --danger: #ef5b5b;
+  --success: #37c98a;
+  --overlay: rgba(4, 6, 12, 0.66);
+  --shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  --radius: 14px;
+  --radius-sm: 9px;
+  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  color-scheme: dark;
+}
