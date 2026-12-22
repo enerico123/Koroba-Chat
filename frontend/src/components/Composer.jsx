@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { Pencil, SendHorizontal, CornerUpLeft, Smile, X } from 'lucide-react'
+import { ImagePlus, Pencil, SendHorizontal, CornerUpLeft, Smile, X } from 'lucide-react'
+import { useApp } from '../state/AppContext'
+import { photoToUpload } from '../lib/image'
 import EmojiPicker from './EmojiPicker'
 import { useIsTouch } from '../hooks/useMediaQuery'
 import './Composer.css'
@@ -8,10 +10,15 @@ const MAX_LENGTH = 2000
 
 // Zone de saisie : Entrée envoie, Maj+Entrée fait un retour à la ligne.
 // Peut aussi répondre à un message (replyTo) ou en modifier un (editing).
-export default function Composer({ onSend, onTyping, replyTo, editing, onCancelContext, onSaveEdit, onEditLast }) {
+export default function Composer({ conversationId, onSend, onTyping, replyTo, editing, onCancelContext, onSaveEdit, onEditLast }) {
   const [text, setText] = useState('')
   const [error, setError] = useState(null)
   const [showEmoji, setShowEmoji] = useState(false)
+  const { api } = useApp()
+  // Photo en préparation : { status: 'preparing' | 'uploading' | 'ready' | 'error', blob, width, height, previewUrl, id, error }
+  const [photo, setPhoto] = useState(null)
+  const photoInput = useRef(null)
+  const photoReady = photo?.status === 'ready'
   const touch = useIsTouch()
   const ref = useRef(null)
   const lastTypingSent = useRef(0)
@@ -42,9 +49,42 @@ export default function Composer({ onSend, onTyping, replyTo, editing, onCancelC
     }
   }, [editing?.id, replyTo?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // La photo part sur le serveur dès qu'elle est choisie : « Envoyer » n'a plus qu'à rattacher le message
+  const upload = async (item) => {
+    setPhoto({ ...item, status: 'uploading', error: null })
+    try {
+      const att = await api.post(`/attachments?conversationId=${conversationId}&w=${item.width}&h=${item.height}`, item.blob, { raw: 'image/jpeg' })
+      setPhoto((p) => (p?.blob === item.blob ? { ...p, status: 'ready', id: att.id } : p))
+    } catch (err) {
+      setPhoto((p) => (p?.blob === item.blob ? { ...p, status: 'error', error: err.message } : p))
+    }
+  }
+
+  const clearPhoto = () => {
+    setPhoto((p) => { if (p?.previewUrl) URL.revokeObjectURL(p.previewUrl); return null })
+  }
+  useEffect(() => () => { if (photo?.previewUrl) URL.revokeObjectURL(photo.previewUrl) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const choosePhoto = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setError(null)
+    clearPhoto()
+    setPhoto({ status: 'preparing' })
+    try {
+      const { blob, width, height } = await photoToUpload(file)
+      upload({ blob, width, height, previewUrl: URL.createObjectURL(blob) })
+    } catch (err) {
+      setPhoto(null)
+      setError(err.message)
+    }
+  }
+
   const send = async () => {
     const content = text.trim()
-    if (!content) return
+    if (photo && !photoReady && !editing) return // photo en cours de préparation ou d'envoi
+    if (!content && !(photoReady && !editing)) return
     setError(null)
 
     if (editing) {
@@ -56,10 +96,12 @@ export default function Composer({ onSend, onTyping, replyTo, editing, onCancelC
       return
     }
 
+    const attachment = photoReady ? { id: photo.id, width: photo.width, height: photo.height } : null
     setText('')
+    if (attachment) clearPhoto()
     signalTyping(false)
     requestAnimationFrame(resize)
-    const result = await onSend(content)
+    const result = await onSend(content, attachment)
     if (!result.ok) {
       setError(result.error)
       setText(content) // on rend le texte pour ne rien perdre
@@ -105,13 +147,34 @@ export default function Composer({ onSend, onTyping, replyTo, editing, onCancelC
           {editing ? <Pencil size={16} /> : <CornerUpLeft size={16} />}
           <div className="composer-context-text">
             <strong>{editing ? 'Modifier le message' : `Réponse à ${replyTo.username}`}</strong>
-            <span>{editing ? editing.content : replyTo.content}</span>
+            <span>{editing ? editing.content : replyTo.content || (replyTo.attachment ? '📷 Photo' : '')}</span>
           </div>
           <button className="icon-btn" onClick={cancelContext} aria-label="Annuler"><X size={17} /></button>
         </div>
       )}
       {error && <p className="error-text composer-error">{error}</p>}
+      {photo && (
+        <div className="composer-photo">
+          <div className="composer-photo-thumb">
+            {photo.previewUrl ? <img src={photo.previewUrl} alt="Photo à envoyer" /> : null}
+            {(photo.status === 'preparing' || photo.status === 'uploading') && <span className="composer-photo-spin" aria-hidden="true" />}
+          </div>
+          <span className={`composer-photo-status ${photo.status === 'error' ? 'error-text' : 'muted'}`}>
+            {photo.status === 'preparing' && 'Préparation…'}
+            {photo.status === 'uploading' && 'Envoi de la photo…'}
+            {photo.status === 'ready' && 'Photo prête — ajoute un texte si tu veux'}
+            {photo.status === 'error' && (photo.error || "La photo n'est pas partie")}
+          </span>
+          {photo.status === 'error' && <button className="btn btn-ghost" onClick={() => upload(photo)}>Réessayer</button>}
+          <button className="icon-btn" onClick={clearPhoto} aria-label="Retirer la photo"><X size={17} /></button>
+        </div>
+      )}
       <div className="composer">
+        <input ref={photoInput} type="file" accept="image/*" hidden onChange={choosePhoto} />
+        <button className="icon-btn" onClick={() => photoInput.current.click()} aria-label="Envoyer une photo" title="Envoyer une photo"
+                type="button" disabled={!!editing || photo?.status === 'preparing' || photo?.status === 'uploading'}>
+          <ImagePlus size={21} />
+        </button>
         <div className="composer-emoji">
           <button className="icon-btn" onClick={() => setShowEmoji(o => !o)} aria-label="Emojis" title="Emojis" type="button">
             <Smile size={21} />
@@ -122,7 +185,7 @@ export default function Composer({ onSend, onTyping, replyTo, editing, onCancelC
                   placeholder={editing ? 'Modifier le message…' : 'Écrire un message…'}
                   onChange={(e) => { setText(e.target.value); resize(); if (!editing) signalTyping(e.target.value.trim().length > 0) }}
                   onBlur={() => signalTyping(false)} onKeyDown={onKeyDown} />
-        <button className="send-btn" onClick={send} disabled={!text.trim()} aria-label={editing ? 'Enregistrer' : 'Envoyer'}>
+        <button className="send-btn" onClick={send} disabled={editing ? !text.trim() : !(text.trim() || photoReady) || (!!photo && !photoReady)} aria-label={editing ? 'Enregistrer' : 'Envoyer'}>
           <SendHorizontal size={20} />
         </button>
       </div>

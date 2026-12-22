@@ -54,7 +54,7 @@ export const useConversations = (api, socket, meId) => {
         ...conv,
         last_message: {
           id: m.id, sender_id: m.sender_id, username: m.username,
-          content: m.content, is_deleted: false, type: m.type || 'text', created_at: m.created_at
+          content: m.content, has_attachment: !!m.attachment, is_deleted: false, type: m.type || 'text', created_at: m.created_at
         },
         unread_count: mine || viewing || m.type === 'system' ? conv.unread_count : conv.unread_count + 1
       }

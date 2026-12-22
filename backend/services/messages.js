@@ -2,17 +2,21 @@ const { run, get, all } = require('./db')
 const { isMember } = require('./membership')
 const { cleanMessage, parseId } = require('./validate')
 const { getReactions } = require('./reactions')
+const { expireForMessage } = require('./attachments')
 
 // Colonnes d'un message + auteur + message cité (réponse)
 const SELECT_MESSAGES = `
   SELECT m.id, m.conversation_id, m.sender_id, m.content, m.type, m.created_at, m.edited_at, m.is_deleted, m.client_id,
          u.username,
          r.id AS r_id, r.sender_id AS r_sender_id, ru.username AS r_username,
-         substr(r.content, 1, 200) AS r_content, r.is_deleted AS r_deleted, r.type AS r_type
+         substr(r.content, 1, 200) AS r_content, r.is_deleted AS r_deleted, r.type AS r_type,
+         EXISTS(SELECT 1 FROM attachments WHERE message_id = r.id) AS r_att,
+         a.id AS a_id, a.width AS a_w, a.height AS a_h, a.available AS a_ok
   FROM messages m
   JOIN users u ON u.id = m.sender_id
   LEFT JOIN messages r ON r.id = m.reply_to
   LEFT JOIN users ru ON ru.id = r.sender_id
+  LEFT JOIN attachments a ON a.message_id = m.id
 `
 
 // Forme d'un message telle que la voient les clients (API REST et événements socket)
@@ -27,6 +31,8 @@ const shapeMessage = (row) => ({
   created_at: row.created_at,
   edited_at: row.edited_at,
   is_deleted: !!row.is_deleted,
+  // Photo jointe : available = false quand elle a été supprimée (quota dépassé)
+  attachment: row.a_id && !row.is_deleted ? { id: row.a_id, width: row.a_w, height: row.a_h, available: !!row.a_ok } : null,
   reactions: [], // rempli par withReactions()
   reply_to: row.r_id
     ? {
@@ -34,7 +40,8 @@ const shapeMessage = (row) => ({
         sender_id: row.r_sender_id,
         username: row.r_username,
         content: row.r_deleted ? null : row.r_content,
-        is_deleted: !!row.r_deleted
+        is_deleted: !!row.r_deleted,
+        has_attachment: !!row.r_att
       }
     : null
 })
@@ -111,12 +118,16 @@ class HttpError extends Error {
 // (même clientId du même auteur) avait déjà été enregistré (renvoi après une coupure) : il ne faut alors ni le rediffuser
 // ni renotifier.
 const CLIENT_ID_RE = /^[A-Za-z0-9_-]{8,64}$/
-const createMessage = async ({ conversationId, senderId, content, replyTo = null, clientId = null }) => {
+const createMessage = async ({ conversationId, senderId, content, replyTo = null, clientId = null, attachmentId = null }) => {
   const convId = parseId(conversationId)
   if (!convId) throw new HttpError(400, 'Conversation invalide')
 
-  const text = cleanMessage(content)
-  if (!text) throw new HttpError(400, 'Message vide ou trop long')
+  // Une photo peut partir sans texte
+  const attId = attachmentId === null || attachmentId === undefined ? null : parseId(attachmentId)
+  if (attachmentId !== null && attachmentId !== undefined && !attId) throw new HttpError(400, 'Photo invalide')
+  const blank = content === null || content === undefined || (typeof content === 'string' && content.trim() === '')
+  const text = attId && blank ? '' : cleanMessage(content)
+  if (text === null) throw new HttpError(400, 'Message vide ou trop long')
 
   if (!(await isMember(convId, senderId))) {
     throw new HttpError(403, "Tu n'es pas membre de cette conversation")
@@ -136,6 +147,14 @@ const createMessage = async ({ conversationId, senderId, content, replyTo = null
     if (existing) return { message: await getMessageById(existing.id), duplicate: true }
   }
 
+  // La photo doit avoir été envoyée par moi, dans cette conversation, et ne pas être déjà utilisée ni supprimée
+  if (attId) {
+    const att = await get('SELECT conversation_id, uploader_id, message_id, available FROM attachments WHERE id = ?', [attId])
+    if (!att || att.uploader_id !== senderId || att.conversation_id !== convId || att.message_id || !att.available) {
+      throw new HttpError(400, 'Photo introuvable ou expirée : renvoie-la')
+    }
+  }
+
   let inserted
   try {
     inserted = await run(
@@ -149,6 +168,14 @@ const createMessage = async ({ conversationId, senderId, content, replyTo = null
       if (winner) return { message: await getMessageById(winner.id), duplicate: true }
     }
     throw err
+  }
+
+  if (attId) {
+    const linked = await run('UPDATE attachments SET message_id = ? WHERE id = ? AND message_id IS NULL', [inserted.lastID, attId])
+    if (linked.changes === 0) { // la même photo a été utilisée par un autre envoi simultané
+      await run('DELETE FROM messages WHERE id = ?', [inserted.lastID])
+      throw new HttpError(400, 'Photo déjà utilisée')
+    }
   }
 
   // Envoyer un message = avoir tout lu jusque-là dans cette conversation
@@ -209,6 +236,7 @@ const deleteMessage = async ({ messageId, userId }) => {
   }
   await run("UPDATE messages SET is_deleted = 1, content = '' WHERE id = ?", [row.id])
   await run('DELETE FROM message_reactions WHERE message_id = ?', [row.id])
+  await expireForMessage(row.id) // sa photo (s'il y en a une) libère sa place
   return { id: row.id, conversationId: row.conversation_id }
 }
 

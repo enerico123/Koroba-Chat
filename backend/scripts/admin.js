@@ -2,6 +2,7 @@
 // Administration de Koroba-Chat depuis le serveur (pas d'API : seul quelqu'un qui a accès à la machine peut s'en servir).
 //
 //   sudo koroba-admin list                                 → les comptes
+//   sudo koroba-admin storage                              → place prise par les photos des discussions
 //   sudo koroba-admin reset-password <pseudo|email|id>     → mot de passe temporaire (affiché une fois)
 //   sudo koroba-admin reset-password <…> --password XXXX   → choisir le mot de passe soi-même
 //
@@ -11,9 +12,11 @@ const db = require('../database')
 const { run, get, all } = require('../services/db')
 const { hashPassword } = require('../auth/hash')
 const { isValidPassword } = require('../services/validate')
+const attachments = require('../services/attachments')
 
 const USAGE = `Commandes :
   list                                       liste les comptes
+  storage                                    place prise par les photos (et limite)
   reset-password <pseudo|email|id> [--password XXXX]
                                              nouveau mot de passe (temporaire si --password est omis) ;
                                              déconnecte tous les appareils de ce compte`
@@ -38,6 +41,14 @@ const commands = {
       console.log(`#${r.id}  ${r.username}  <${r.email}>  [${how}]  inscrit ${r.created_at}  vu ${r.last_seen || 'jamais'}`)
     }
     console.log(`${rows.length} compte(s).`)
+  },
+
+  async storage() {
+    const s = await attachments.stats()
+    const fmt = (b) => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(2)} Go` : `${(b / 1024 ** 2).toFixed(1)} Mo`)
+    console.log(`Photos disponibles : ${s.count} (${fmt(s.bytes)} sur ${fmt(s.quotaBytes)} autorisés, ${Math.round(100 * s.bytes / s.quotaBytes)} %)`)
+    console.log(`Photos supprimées pour faire de la place : ${s.expired}`)
+    console.log(`Dossier : ${s.dir}`)
   },
 
   async 'reset-password'(args) {

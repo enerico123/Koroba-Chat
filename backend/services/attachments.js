@@ -1,0 +1,114 @@
+const fs = require('fs')
+const path = require('path')
+const crypto = require('crypto')
+const { run, get, all } = require('./db')
+
+// Photos des discussions : fichiers JPEG sur le disque (pas dans la base, pour ne pas alourdir les sauvegardes).
+// Espace limité : quand le total dépasse le quota, les photos les PLUS ANCIENNES deviennent indisponibles (fichier supprimé,
+// le message reste avec « photo indisponible »).
+const DB_PATH = process.env.DB_PATH || path.join(__dirname, '..', 'database.db')
+const DIR = process.env.ATTACHMENTS_DIR || path.join(path.dirname(DB_PATH), 'attachments')
+const MAX_BYTES = 600 * 1024
+const MAX_SIDE = 10000
+const mb = Number(process.env.ATTACHMENTS_MAX_MB)
+const QUOTA_BYTES = Math.round((Number.isFinite(mb) && mb > 0 ? mb : 5120) * 1024 * 1024) // 5 Go par défaut
+const ORPHAN_MINUTES = 60 // une photo envoyée mais jamais rattachée à un message disparaît après 1 h
+
+fs.mkdirSync(DIR, { recursive: true })
+
+const filePath = (name) => path.join(DIR, path.basename(name))
+const unlink = (name) => fs.promises.unlink(filePath(name)).catch((err) => { if (err.code !== 'ENOENT') throw err })
+
+// Les clients envoient un JPEG (recadré et réduit) ; on vérifie la signature du fichier, pas ce qu'il prétend être.
+const isJpeg = (buf) =>
+  Buffer.isBuffer(buf) && buf.length > 4 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff && buf[buf.length - 2] === 0xff && buf[buf.length - 1] === 0xd9
+
+const dimension = (value) => {
+  const n = Math.round(Number(value))
+  return Number.isFinite(n) && n > 0 && n <= MAX_SIDE ? n : null
+}
+
+// Rend une photo indisponible : fichier supprimé, la ligne reste (le message affichera « indisponible »)
+const expire = async (row) => {
+  await unlink(row.file)
+  await run('UPDATE attachments SET available = 0 WHERE id = ?', [row.id])
+}
+
+// Dépasse le quota ? On retire les plus anciennes jusqu'à repasser dessous.
+let trimming = Promise.resolve()
+const enforceQuota = () => {
+  trimming = trimming.then(async () => {
+    let { total } = await get('SELECT COALESCE(SUM(size), 0) AS total FROM attachments WHERE available = 1')
+    while (total > QUOTA_BYTES) {
+      const oldest = await get('SELECT id, file, size FROM attachments WHERE available = 1 ORDER BY id LIMIT 1')
+      if (!oldest) break
+      await expire(oldest)
+      total -= oldest.size
+    }
+  }).catch((err) => console.error('Erreur quota photos :', err.message))
+  return trimming
+}
+
+const save = async ({ conversationId, uploaderId, buffer, width, height }) => {
+  const name = `${crypto.randomBytes(16).toString('hex')}.jpg`
+  await fs.promises.writeFile(filePath(name), buffer, { flag: 'wx' })
+  let inserted
+  try {
+    inserted = await run(
+      'INSERT INTO attachments (conversation_id, uploader_id, file, size, width, height) VALUES (?, ?, ?, ?, ?, ?)',
+      [conversationId, uploaderId, name, buffer.length, dimension(width), dimension(height)]
+    )
+  } catch (err) {
+    await unlink(name).catch(() => {})
+    throw err
+  }
+  await enforceQuota()
+  return get('SELECT id, width, height, available FROM attachments WHERE id = ?', [inserted.lastID])
+}
+
+const find = (id) => get('SELECT * FROM attachments WHERE id = ?', [id])
+
+// Message supprimé : sa photo disparaît aussi
+const expireForMessage = async (messageId) => {
+  const row = await get('SELECT id, file FROM attachments WHERE message_id = ? AND available = 1', [messageId])
+  if (row) await expire(row)
+}
+
+// Discussion supprimée : toutes ses photos et leurs lignes
+const removeForConversation = async (conversationId) => {
+  const rows = await all('SELECT file FROM attachments WHERE conversation_id = ?', [conversationId])
+  for (const row of rows) await unlink(row.file)
+  await run('DELETE FROM attachments WHERE conversation_id = ?', [conversationId])
+}
+
+// Photos envoyées mais jamais rattachées à un message (envoi abandonné) : nettoyées
+const purgeOrphans = async () => {
+  const rows = await all(
+    `SELECT id, file FROM attachments WHERE message_id IS NULL AND created_at < datetime('now', ?)`,
+    [`-${ORPHAN_MINUTES} minutes`]
+  )
+  for (const row of rows) {
+    await unlink(row.file)
+    await run('DELETE FROM attachments WHERE id = ?', [row.id])
+  }
+}
+
+const stats = async () => {
+  const row = await get(
+    `SELECT COUNT(*) AS count, COALESCE(SUM(size), 0) AS bytes FROM attachments WHERE available = 1`
+  )
+  const gone = await get('SELECT COUNT(*) AS count FROM attachments WHERE available = 0 AND message_id IS NOT NULL')
+  return { dir: DIR, quotaBytes: QUOTA_BYTES, count: row.count, bytes: row.bytes, expired: gone.count }
+}
+
+// Ménage au démarrage puis chaque heure
+const startCleanup = () => {
+  const tick = () => purgeOrphans().then(enforceQuota).catch((err) => console.error('Erreur nettoyage photos :', err.message))
+  tick()
+  setInterval(tick, 60 * 60 * 1000).unref()
+}
+
+module.exports = {
+  DIR, MAX_BYTES, QUOTA_BYTES, isJpeg, filePath, save, find, expireForMessage, removeForConversation,
+  purgeOrphans, enforceQuota, stats, startCleanup
+}

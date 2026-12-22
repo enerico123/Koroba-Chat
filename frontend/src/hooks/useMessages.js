@@ -174,8 +174,8 @@ export const useMessages = (conversationId) => {
   }, [socket, conversationId, loadNewer, loadLatest, subscribeDelivered])
 
   // Envoi : le message s'affiche tout de suite (« envoi… ») et part via la file d'attente (voir useOutbox)
-  const send = useCallback(async (content, replyTo = null) => {
-    enqueue({ conversationId, content, replyTo })
+  const send = useCallback(async (content, replyTo = null, attachment = null) => {
+    enqueue({ conversationId, content, replyTo, attachment })
     return { ok: true }
   }, [enqueue, conversationId])
 
@@ -187,7 +187,7 @@ export const useMessages = (conversationId) => {
       .map(o => ({
         id: `local-${o.clientId}`, local: true, clientId: o.clientId, status: o.status, error: o.error,
         conversationId: o.conversationId, type: 'text', sender_id: me.id, username: me.username,
-        content: o.content, created_at: o.createdAt, edited_at: null, is_deleted: false, reactions: [],
+        content: o.content, attachment: o.attachment ? { ...o.attachment, available: true } : null, created_at: o.createdAt, edited_at: null, is_deleted: false, reactions: [],
         reply_to: o.replyTo ? { ...o.replyTo, is_deleted: false } : null
       }))
     return pending.length ? [...messages, ...pending] : messages

@@ -21,5 +21,16 @@ Elle se connecte, puis change son mot de passe dans **Profil → Mot de passe**.
 > Si `koroba-admin` n'existe pas encore sur le serveur, il est installé au prochain déploiement
 > (ou : `sudo install -m 755 /opt/koroba-chat/deploy/koroba-admin /usr/local/bin/koroba-admin`).
 
+## Place prise par les photos
+
+```bash
+sudo koroba-admin storage
+```
+Affiche le nombre de photos, la place utilisée sur la limite (5 Go par défaut) et combien ont été supprimées pour faire de la place.
+Pour changer la limite : `ATTACHMENTS_MAX_MB=3000` dans `/opt/koroba-chat/backend/.env`, puis `sudo systemctl restart koroba-chat`.
+
+Quand la limite est dépassée, les photos les **plus anciennes** sont supprimées une par une (le message reste, avec « Photo indisponible »).
+Supprimer un message ou une discussion supprime aussi ses photos. Une photo envoyée mais jamais publiée est effacée au bout d'une heure.
+
 ## Ailleurs dans la doc
 - Déploiement automatique : [CICD.md](CICD.md) · Connexion Google : [GOOGLE.md](GOOGLE.md)

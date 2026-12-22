@@ -40,7 +40,8 @@ router.post('/', async (req, res) => {
       senderId: req.user.id,
       content: req.body?.content,
       replyTo: req.body?.replyTo,
-      clientId: req.body?.clientId
+      clientId: req.body?.clientId,
+      attachmentId: req.body?.attachmentId
     })
 
     if (!duplicate) {
