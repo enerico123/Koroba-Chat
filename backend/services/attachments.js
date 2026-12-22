@@ -74,6 +74,16 @@ const expireForMessage = async (messageId) => {
   if (row) await expire(row)
 }
 
+// Compte supprimé : toutes les photos qu'il a envoyées (fichiers effacés ; les lignes des photos jamais publiées aussi)
+const expireForUser = async (userId) => {
+  const rows = await all('SELECT id, file, message_id FROM attachments WHERE uploader_id = ?', [userId])
+  for (const row of rows) {
+    await unlink(row.file)
+    if (row.message_id) await run('UPDATE attachments SET available = 0 WHERE id = ?', [row.id])
+    else await run('DELETE FROM attachments WHERE id = ?', [row.id])
+  }
+}
+
 // Discussion supprimée : toutes ses photos et leurs lignes
 const removeForConversation = async (conversationId) => {
   const rows = await all('SELECT file FROM attachments WHERE conversation_id = ?', [conversationId])
@@ -109,6 +119,6 @@ const startCleanup = () => {
 }
 
 module.exports = {
-  DIR, MAX_BYTES, QUOTA_BYTES, isJpeg, filePath, save, find, expireForMessage, removeForConversation,
+  DIR, MAX_BYTES, QUOTA_BYTES, isJpeg, filePath, save, find, expireForMessage, expireForUser, removeForConversation,
   purgeOrphans, enforceQuota, stats, startCleanup
 }

@@ -41,6 +41,11 @@ function App() {
   const [resetToken, setResetToken] = useState(emailLink?.kind === 'reset' ? emailLink.token : null)
   const [notice, setNotice] = useState(null)
   const closeNotice = useCallback(() => setNotice(null), [])
+  useEffect(() => { // messages demandés par le reste de l'appli (ex. « Ton compte a été supprimé »)
+    const show = (e) => setNotice(e.detail)
+    window.addEventListener('koroba:notice', show)
+    return () => window.removeEventListener('koroba:notice', show)
+  }, [])
   const verifying = useRef(false)
   useEffect(() => {
     if (emailLink?.kind !== 'verify' || verifying.current) return

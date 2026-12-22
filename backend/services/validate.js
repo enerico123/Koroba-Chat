@@ -14,6 +14,7 @@ const MAX_USERNAME = 15
 const cleanUsername = (value) => {
   if (typeof value !== 'string') return null
   const v = value.trim()
+  if (/^ancien membre/i.test(v)) return null // réservé aux comptes supprimés (« Ancien membre #12 »)
   return v.length >= 2 && v.length <= MAX_USERNAME ? v : null
 }
 

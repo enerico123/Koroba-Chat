@@ -6,3 +6,8 @@
 .profile-section p { margin: 0; }
 .ok-text { color: var(--success); font-size: 13px; }
 .profile-logout { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; border: 1px solid var(--border); }
+
+.profile-delete-link { align-self: center; padding: 8px; font-size: 13px; color: var(--text-muted); text-decoration: underline; }
+.profile-delete-link:hover { color: var(--danger); }
+.profile-delete { display: flex; flex-direction: column; gap: 10px; }
+.profile-delete h4 { color: var(--danger); }

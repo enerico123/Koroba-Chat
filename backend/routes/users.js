@@ -7,6 +7,7 @@ const { generateToken } = require('../auth/jwt')
 const { isValidPassword } = require('../services/validate')
 const { passwordLimiter } = require('../middleware/rateLimit')
 const { userRoom, convRoom } = require('../services/rooms')
+const { deleteAccount } = require('../services/accountDeletion')
 const { getConversationIds } = require('../services/membership')
 const { parseId, cleanUsername } = require('../services/validate')
 const { MAX_BYTES, avatarV, isJpeg, setAvatar, getAvatar, announceAvatar } = require('../services/avatars')
@@ -21,6 +22,27 @@ router.put('/me/avatar', express.raw({ type: 'image/jpeg', limit: MAX_BYTES }), 
   } catch (err) {
     console.error(err)
     res.status(500).json({ error: 'Erreur serveur' })
+  }
+})
+
+// POST /users/me/delete { password } (ou { confirm: "mon pseudo" } pour un compte Google sans mot de passe) — supprime MON compte.
+// Irréversible : voir services/accountDeletion.js pour ce qui est effacé et ce qui reste.
+router.post('/me/delete', passwordLimiter, async (req, res) => {
+  try {
+    const user = await get('SELECT id, username, password, password_set FROM users WHERE id = ? AND deleted_at IS NULL', [req.user.id])
+    if (!user) return res.status(404).json({ error: 'Compte introuvable' })
+    if (user.password_set) {
+      const ok = typeof req.body?.password === 'string' && await comparePassword(req.body.password, user.password)
+      if (!ok) return res.status(403).json({ error: 'Mot de passe incorrect' })
+    } else {
+      const ok = typeof req.body?.confirm === 'string' && req.body.confirm.trim().toLowerCase() === user.username.toLowerCase()
+      if (!ok) return res.status(403).json({ error: 'Tape ton pseudo exactement pour confirmer' })
+    }
+    await deleteAccount(req.app.get('io'), user.id)
+    res.json({ ok: true })
+  } catch (err) {
+    console.error('Erreur suppression de compte :', err)
+    res.status(500).json({ error: 'Erreur serveur : le compte n\'a pas pu être supprimé, réessaie' })
   }
 })
 
@@ -85,7 +107,7 @@ router.get('/', (req, res) => {
   if (typeof search !== 'string' || !search.trim()) return res.json([])
 
   db.get(
-    'SELECT id, username, ' + avatarV('users') + ' AS avatar_v FROM users WHERE LOWER(username) = LOWER(?)',
+    'SELECT id, username, ' + avatarV('users') + ' AS avatar_v FROM users WHERE LOWER(username) = LOWER(?) AND deleted_at IS NULL',
     [search.trim()],
     (err, user) => {
       if (err) return res.status(500).json({ error: 'Erreur serveur' })
@@ -105,7 +127,7 @@ router.get('/search', (req, res) => {
   const esc = likeEscape(q)
   db.all(
     `SELECT u.id, u.username, ${avatarV('u')} AS avatar_v FROM users u
-     WHERE u.id != ? AND u.username LIKE ? ESCAPE '\\'
+     WHERE u.id != ? AND u.deleted_at IS NULL AND u.username LIKE ? ESCAPE '\\'
      ORDER BY (u.username LIKE ? ESCAPE '\\') DESC, LOWER(u.username) LIMIT 8`,
     [req.user.id, '%' + esc + '%', esc + '%'],
     (err, rows) => {
@@ -122,7 +144,7 @@ router.get('/contacts', (req, res) => {
      FROM conversation_members me
      JOIN conversation_members other ON other.conversation_id = me.conversation_id AND other.user_id != me.user_id
      JOIN users u ON u.id = other.user_id
-     WHERE me.user_id = ?
+     WHERE me.user_id = ? AND u.deleted_at IS NULL
      ORDER BY LOWER(u.username)`,
     [req.user.id],
     (err, rows) => {
