@@ -1,0 +1,25 @@
+.sheet-overlay {
+  position: fixed; inset: 0; z-index: 200; background: var(--overlay);
+  display: flex; align-items: flex-end; justify-content: center;
+  animation: sheet-fade 0.16s ease-out;
+}
+.sheet {
+  width: 100%; max-width: 520px; background: var(--surface); border: 1px solid var(--border); border-bottom: none;
+  border-radius: 20px 20px 0 0; padding: 8px 12px calc(14px + env(safe-area-inset-bottom));
+  animation: sheet-up 0.2s ease-out;
+}
+.sheet-handle { width: 38px; height: 4px; border-radius: 2px; background: var(--surface-3); margin: 0 auto 12px; }
+.sheet-reactions { display: flex; justify-content: space-between; gap: 4px; padding: 4px 4px 12px; border-bottom: 1px solid var(--border); }
+.sheet-reactions button {
+  width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; font-size: 26px; background: var(--surface-2);
+}
+.sheet-reactions button.more { font-size: 16px; color: var(--text-muted); }
+.sheet-items { display: flex; flex-direction: column; padding-top: 6px; }
+.sheet-items button { display: flex; align-items: center; gap: 14px; padding: 14px 10px; font-size: 16px; border-radius: 10px; text-align: left; }
+.sheet-items button:active { background: var(--surface-2); }
+.sheet-items button.danger { color: var(--danger); }
+.sheet-picker { position: static; width: 100%; max-width: none; box-shadow: none; border: none; background: transparent; }
+.sheet-picker .emoji-grid { height: 280px; grid-template-columns: repeat(8, 1fr); }
+
+@keyframes sheet-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes sheet-fade { from { opacity: 0; } to { opacity: 1; } }

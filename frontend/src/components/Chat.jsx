@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Search, UserPlus } from 'lucide-react'
+import { ArrowLeft, Search, UserPlus } from 'lucide-react'
 import { useApp } from '../state/AppContext'
 import { typingLabel } from '../hooks/useTyping'
 import { useNow } from '../hooks/useNow'
 import { convTitle } from '../lib/conversation'
 import { formatLastSeen } from '../lib/format'
 import { useMessages } from '../hooks/useMessages'
+import { useMobileNavigation } from '../hooks/useMobileNavigation'
 import Avatar from './Avatar'
 import MessageList from './MessageList'
 import Composer from './Composer'
@@ -20,6 +21,7 @@ export default function Chat() {
   const [showAdd, setShowAdd] = useState(false)
   const [showInfo, setShowInfo] = useState(false)
   const now = useNow()
+  const goBack = useMobileNavigation()
   const {
     messages, hasMoreBefore, hasMoreAfter, loading, loadingOlder, loadingNewer,
     loadOlder, loadNewer, loadLatest, loadAround, send, edit, remove, react
@@ -75,6 +77,9 @@ export default function Chat() {
   return (
     <section className="chat">
       <header className="chat-header">
+        <button className="icon-btn chat-back" onClick={goBack} aria-label="Retour aux discussions">
+          <ArrowLeft size={22} />
+        </button>
         <button className="chat-title-btn" onClick={() => active.is_group && setShowInfo(true)} disabled={!active.is_group}
                 aria-label={active.is_group ? 'Infos du groupe' : undefined}>
           <Avatar name={convTitle(active)} size={38} online={other ? presence.online.has(other.id) : undefined} />

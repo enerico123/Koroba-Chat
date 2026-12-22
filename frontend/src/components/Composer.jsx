@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Pencil, SendHorizontal, CornerUpLeft, Smile, X } from 'lucide-react'
 import EmojiPicker from './EmojiPicker'
+import { useIsTouch } from '../hooks/useMediaQuery'
 import './Composer.css'
 
 const MAX_LENGTH = 2000
@@ -11,6 +12,7 @@ export default function Composer({ onSend, onTyping, replyTo, editing, onCancelC
   const [text, setText] = useState('')
   const [error, setError] = useState(null)
   const [showEmoji, setShowEmoji] = useState(false)
+  const touch = useIsTouch()
   const ref = useRef(null)
   const lastTypingSent = useRef(0)
 
@@ -85,7 +87,7 @@ export default function Composer({ onSend, onTyping, replyTo, editing, onCancelC
   }
 
   const onKeyDown = (e) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+    if (e.key === 'Enter' && !e.shiftKey && !touch && !e.nativeEvent.isComposing) { // sur téléphone, Entrée = retour à la ligne (le bouton envoie)
       e.preventDefault()
       send()
     } else if (e.key === 'Escape' && (editing || replyTo)) {
