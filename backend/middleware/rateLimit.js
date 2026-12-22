@@ -37,6 +37,11 @@ const passwordLimiter = rateLimit({
   skipSuccessfulRequests: true
 })
 
+// Envoi de photos : 120 / 10 min / IP
+const uploadLimiter = rateLimit(
+  options(10 * 60 * 1000, num(process.env.UPLOAD_RATE_MAX, 120), 'Trop de photos envoyées, réessaie dans un instant')
+)
+
 // Inscription : 10 comptes / heure / IP
 const registerLimiter = rateLimit(
   options(60 * 60 * 1000, num(process.env.REGISTER_RATE_MAX, 10), 'Trop d\'inscriptions depuis cette adresse, réessaie plus tard')
@@ -54,4 +59,4 @@ const createSocketLimiter = (max = 20, windowMs = 10 * 1000) => {
   }
 }
 
-module.exports = { apiLimiter, loginLimiter, googleLimiter, passwordLimiter, registerLimiter, createSocketLimiter }
+module.exports = { apiLimiter, loginLimiter, googleLimiter, passwordLimiter, uploadLimiter, registerLimiter, createSocketLimiter }

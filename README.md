@@ -11,6 +11,7 @@ Elle s'utilise dans le navigateur **et s'installe sur l'écran d'accueil du tél
 - Répondre à un message, modifier, supprimer, réactions emoji (double clic / double appui = ❤️)
 - Messages non lus (compteur, séparateur « Nouveaux messages », pastille sur l'icône), historique par pages, recherche
 - **Envoi fiable** : un message s'affiche tout de suite, attend si le réseau coupe et repart seul, sans doublon
+- **Photos** : réduites sur le téléphone avant l'envoi, avec texte facultatif, agrandissement en plein écran. Espace limité à 5 Go : les plus anciennes deviennent « indisponibles » (les messages restent)
 
 **Compte**
 - Inscription / connexion (mot de passe bcrypt) ou **Connexion avec Google** ([docs/GOOGLE.md](docs/GOOGLE.md))
@@ -82,6 +83,7 @@ Générer un secret : `node -e "console.log(require('crypto').randomBytes(32).to
 | `JWT_SECRET` | oui | Secret de signature des sessions (le serveur refuse de démarrer sans) |
 | `GOOGLE_CLIENT_ID` | non | Active « Continuer avec Google » |
 | `ALLOW_REGISTRATION` | non | `false` ferme les inscriptions (Google compris) |
+| `ATTACHMENTS_MAX_MB` | non | Place maximale des photos (5120 = 5 Go par défaut) |
 | `PORT`, `HOST`, `DB_PATH`, `TRUST_PROXY`, `CORS_ORIGIN` | non | Réglages de production |
 | `VAPID_SUBJECT`, `SESSION_CHECK_MS`, `*_RATE_MAX` | non | Notifications, vérification des sessions, limites anti-abus |
 
@@ -103,6 +105,7 @@ Toutes les routes sauf `/auth/*` demandent `Authorization: Bearer <jeton>`. Les 
 | `GET /messages/:conversationId?limit&before\|after\|around` | Historique paginé |
 | `POST /messages`, `PATCH /messages/:id`, `DELETE /messages/:id`, `POST /messages/:id/reactions` | Envoyer (`clientId` = sans doublon), modifier, supprimer, réagir |
 | `GET /search?q=` | Recherche dans mes messages |
+| `POST /attachments?conversationId=` (corps JPEG), `GET /attachments/:id` | Envoyer une photo (puis `attachmentId` dans le message) / la lire (membres seulement, 410 si supprimée) |
 | `GET /push/key`, `POST /push/subscribe`, `POST /push/unsubscribe`, `POST /push/test` | Notifications push |
 
 ### WebSocket (socket.io)
@@ -127,6 +130,7 @@ Koroba-Chat/
 │   ├── routes/        # users, conversations, members, messages, search, push
 │   ├── services/      # logique partagée REST + socket (messages, push, avatars, présence…)
 │   ├── middleware/    # limitation de débit
+│   ├── attachments/   # photos des discussions (créé au démarrage, à côté de la base, hors dépôt)
 │   ├── migrations/    # schéma de la base, appliqué au démarrage
 │   ├── scripts/       # admin.js (mot de passe oublié)
 │   └── test/          # tests d'intégration

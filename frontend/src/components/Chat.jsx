@@ -113,8 +113,9 @@ export default function Chat() {
                    onReply={startReply} onEdit={startEdit} onDelete={setDeleting}
                    onReact={(message, emoji) => react(message.id, emoji)} />
       <Composer key={`composer-${active.id}`} replyTo={replyTo} editing={editing} onCancelContext={cancelContext} onEditLast={editLast}
-                onSend={async (text) => {
-                  const result = await send(text, replyTo)
+                conversationId={active.id}
+                onSend={async (text, photo) => {
+                  const result = await send(text, replyTo, photo)
                   if (result.ok) setReplyTo(null)
                   return result
                 }}

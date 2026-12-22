@@ -64,7 +64,7 @@ before(async () => {
     cwd: path.join(__dirname, '..'),
     env: {
       ...process.env, PORT, DB_PATH: path.join(tmpDir, 'test.db'), JWT_SECRET: 'test-secret',
-      PUSH_LOG_FILE: path.join(tmpDir, 'push.log'), SESSION_CHECK_MS: '400', GOOGLE_CLIENT_ID: 'test-client-id.apps.googleusercontent.com', LOGIN_RATE_MAX: '5', REGISTER_RATE_MAX: '1000', API_RATE_MAX: '100000'
+      PUSH_LOG_FILE: path.join(tmpDir, 'push.log'), SESSION_CHECK_MS: '400', GOOGLE_CLIENT_ID: 'test-client-id.apps.googleusercontent.com', LOGIN_RATE_MAX: '5', ATTACHMENTS_MAX_MB: '1',  REGISTER_RATE_MAX: '1000', API_RATE_MAX: '100000'
     }
   })
   await new Promise((resolve, reject) => {
@@ -1093,4 +1093,77 @@ test('photo de groupe : admins seulement, JPEG validé, visible des membres uniq
   assert.equal((await call('DELETE', `/conversations/${group.id}/avatar`, { token: a.token })).status, 200)
   assert.equal((await listed(b.token)).avatar_v, null)
   assert.equal((await getImg(b.token, group.id)).status, 404)
+})
+
+test('photos : envoi, accès réservé aux membres, quota (les plus anciennes disparaissent), suppression', async () => {
+  const a = await register('att_a')
+  const b = await register('att_b')
+  const out = await register('att_out')
+  const conv = (await call('POST', '/conversations', { token: a.token, body: { name: 'photos', members: [b.userId] } })).data
+  const jpeg = (kb) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(Math.round(kb * 1024), 7), Buffer.from([0xff, 0xd9])])
+  const upload = (token, convId, body, type = 'image/jpeg') =>
+    fetch(BASE + `/attachments?conversationId=${convId}&w=800&h=600`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': type }, body })
+  const getImg = (token, id) => fetch(BASE + `/attachments/${id}`, token ? { headers: { Authorization: `Bearer ${token}` } } : {})
+  const sa = await connect(a.token)
+  const sb = await connect(b.token)
+
+  // Refus
+  assert.equal((await upload(out.token, conv.id, jpeg(1))).status, 404)
+  assert.equal((await upload(a.token, conv.id, jpeg(1), 'image/png')).status, 400)
+  assert.equal((await upload(a.token, conv.id, Buffer.from('<script>alert(1)</script>'))).status, 400)
+  assert.equal((await upload(a.token, conv.id, jpeg(700))).status, 413)
+
+  // Envoi + message avec photo seule (sans texte)
+  const up = await upload(a.token, conv.id, jpeg(1))
+  assert.equal(up.status, 201)
+  const photo = await up.json()
+  assert.deepEqual([photo.width, photo.height, photo.available], [800, 600, 1])
+  const incoming = waitFor(sb, 'new_message')
+  const sent = await emitAck(sa, 'send_message', { conversationId: conv.id, content: '', attachmentId: photo.id, clientId: 'photo-client-0001' })
+  assert.equal(sent.ok, true)
+  assert.deepEqual(sent.message.attachment, { id: photo.id, width: 800, height: 600, available: true })
+  assert.equal((await incoming).attachment.id, photo.id)
+  const listed = (await call('GET', '/conversations', { token: b.token })).data.find(x => x.id === conv.id)
+  assert.equal(listed.last_message.has_attachment, true)
+
+  // Renvoi du même clientId : pas de doublon, la photo n'est pas « consommée » deux fois
+  const again = await emitAck(sa, 'send_message', { conversationId: conv.id, content: '', attachmentId: photo.id, clientId: 'photo-client-0001' })
+  assert.equal(again.ok, true)
+  assert.equal(again.message.id, sent.message.id)
+
+  // Mauvais usages : photo d'un autre, déjà utilisée, message vide sans photo
+  const p2 = await (await upload(b.token, conv.id, jpeg(1))).json()
+  assert.equal((await emitAck(sa, 'send_message', { conversationId: conv.id, content: '', attachmentId: p2.id })).ok, false)
+  assert.equal((await emitAck(sb, 'send_message', { conversationId: conv.id, content: '', attachmentId: photo.id })).ok, false)
+  assert.equal((await emitAck(sa, 'send_message', { conversationId: conv.id, content: '  ' })).ok, false)
+  assert.equal((await emitAck(sa, 'send_message', { conversationId: conv.id, content: '', attachmentId: 999999 })).ok, false)
+
+  // Lecture : membres seulement, connecté seulement
+  const img = await getImg(b.token, photo.id)
+  assert.equal(img.status, 200)
+  assert.equal(img.headers.get('content-type'), 'image/jpeg')
+  assert.deepEqual(Buffer.from(await img.arrayBuffer()), jpeg(1))
+  assert.equal((await getImg(out.token, photo.id)).status, 404)
+  assert.equal((await getImg(null, photo.id)).status, 401)
+
+  // Quota (1 Mo en test) : trois photos de 400 Ko → la plus ancienne devient indisponible
+  const ids = []
+  for (let i = 0; i < 3; i++) {
+    const p = await (await upload(a.token, conv.id, jpeg(400))).json()
+    const r = await emitAck(sa, 'send_message', { conversationId: conv.id, content: `grosse ${i}`, attachmentId: p.id })
+    assert.equal(r.ok, true)
+    ids.push({ photo: p.id, message: r.message.id })
+  }
+  assert.equal((await getImg(b.token, photo.id)).status, 410) // les toutes premières (petites) d'abord
+  assert.equal((await getImg(b.token, ids[0].photo)).status, 410)
+  assert.equal((await getImg(b.token, ids[1].photo)).status, 200)
+  assert.equal((await getImg(b.token, ids[2].photo)).status, 200)
+  const history = (await call('GET', `/messages/${conv.id}`, { token: b.token })).data.messages
+  assert.equal(history.find(m => m.id === sent.message.id).attachment.available, false)
+  assert.equal(history.find(m => m.id === ids[2].message).attachment.available, true)
+
+  // Supprimer le message supprime la photo
+  const del = await call('DELETE', `/messages/${ids[2].message}`, { token: a.token })
+  assert.equal(del.status, 200)
+  assert.equal((await getImg(a.token, ids[2].photo)).status, 410)
 })

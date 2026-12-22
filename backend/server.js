@@ -12,6 +12,8 @@ const membersRoutes = require('./routes/members')
 const searchRoutes = require('./routes/search')
 const messagesRoutes = require('./routes/messages')
 const pushRoutes = require('./routes/push')
+const attachmentsRoutes = require('./routes/attachments')
+const { startCleanup } = require('./services/attachments')
 const http = require('http')
 const initSocket = require('./socket')
 const { apiLimiter, loginLimiter, googleLimiter, registerLimiter } = require('./middleware/rateLimit')
@@ -64,6 +66,7 @@ app.use('/conversations', authMiddleware, conversationsRoutes)
 app.use('/messages', authMiddleware, messagesRoutes)
 // Routes notifications push
 app.use('/push', authMiddleware, pushRoutes)
+app.use('/attachments', authMiddleware, attachmentsRoutes)
 // Routes recherche
 app.use('/search', authMiddleware, searchRoutes)
 
@@ -89,6 +92,7 @@ db.ready
   .then(() => {
     server.listen(PORT, HOST, () => {
       console.log(`Serveur lancé sur http://${HOST || 'localhost'}:${PORT}`)
+      startCleanup() // photos : quota et envois abandonnés
     })
   })
   .catch((err) => {

@@ -62,6 +62,7 @@ Fichier `/opt/koroba-chat/backend/.env` (puis `sudo systemctl restart koroba-cha
 | `JWT_SECRET` | Secret des tokens (généré à l'installation). **Ne le change pas** sans accepter que tout le monde soit déconnecté. |
 | `ALLOW_REGISTRATION=false` | Ferme les inscriptions, y compris la création de compte par Google (utile une fois que tes amis ont leur compte) |
 | `GOOGLE_CLIENT_ID` | Active la connexion Google ([GOOGLE.md](GOOGLE.md)) |
+| `ATTACHMENTS_MAX_MB` | Place maximale des photos des discussions (5120 = 5 Go par défaut) |
 | `LOGIN_RATE_MAX`, `REGISTER_RATE_MAX`, `API_RATE_MAX` | Limites anti-abus par IP |
 | `CORS_ORIGIN` | Inutile tant que tout passe par le même domaine |
 
@@ -100,7 +101,8 @@ et ouvre-le avec [DB Browser for SQLite](https://sqlitebrowser.org) ou l'extensi
   gunzip -c /var/backups/koroba-chat/database-XXXX.db.gz | sudo -u koroba tee /var/lib/koroba-chat/database.db > /dev/null
   sudo systemctl start koroba-chat
   ```
-- La base contient tout : comptes, messages, **photos de profil** et clés des notifications. Une restauration remet tout en place.
+- La base contient : comptes, messages, **photos de profil et de groupe** et clés des notifications. Une restauration remet tout en place.
+- Les **photos des discussions** ne sont PAS dans ces sauvegardes (elles feraient grossir 14 copies chaque nuit) : elles sont dans `/var/lib/koroba-chat/attachments/`. Si le serveur est perdu, les messages reviennent mais les photos non. Place utilisée : `sudo koroba-admin storage`.
 - Pense à copier de temps en temps ces sauvegardes **hors du serveur** (si l'instance est supprimée, elles partent avec) :
   `scp ubuntu@IP:/var/backups/koroba-chat/database-XXXX.db.gz .`
 

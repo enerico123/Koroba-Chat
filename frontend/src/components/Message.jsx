@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { AlertCircle, Clock, Copy, CornerUpLeft, MoreHorizontal, Pencil, SmilePlus, Trash2 } from 'lucide-react'
 import { formatHour, parseServerDate } from '../lib/format'
+import Photo from './Photo'
 import MessageMenu from './MessageMenu'
 import ReactionPicker from './ReactionPicker'
 import MessageSheet from './MessageSheet'
@@ -51,7 +52,7 @@ export default function Message({ message, mine, meId, showSender, canDelete, on
 
   const items = [
     { label: 'Répondre', icon: <CornerUpLeft size={16} />, onClick: () => onReply(message) },
-    { label: 'Copier le texte', icon: <Copy size={16} />, onClick: () => navigator.clipboard?.writeText(message.content) },
+    message.content && { label: 'Copier le texte', icon: <Copy size={16} />, onClick: () => navigator.clipboard?.writeText(message.content) },
     mine && { label: 'Modifier', icon: <Pencil size={16} />, onClick: () => onEdit(message) },
     canDelete && { label: 'Supprimer', icon: <Trash2 size={16} />, danger: true, onClick: () => onDelete(message) }
   ]
@@ -85,17 +86,20 @@ export default function Message({ message, mine, meId, showSender, canDelete, on
         {showSender && <span className="msg-sender">{message.username}</span>}
         <div className="msg-line">
           {mine && actions}
-          <div className={`msg-bubble ${deleted ? 'deleted' : ''}`} {...press} onClick={onBubbleClick}
+          <div className={`msg-bubble ${deleted ? 'deleted' : ''} ${!deleted && message.attachment ? 'has-photo' : ''}`} {...press} onClick={onBubbleClick}
                title={date ? date.toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' }) : undefined}>
             {quote && !deleted && (
               <button className="msg-quote" onClick={() => onJump(quote.id)}>
                 <strong>{quote.username}</strong>
-                <span>{quote.is_deleted ? 'Message supprimé' : quote.content}</span>
+                <span>{quote.is_deleted ? 'Message supprimé' : quote.content || (quote.has_attachment ? '📷 Photo' : '')}</span>
               </button>
             )}
             {deleted
               ? <span className="msg-deleted-text">Ce message a été supprimé</span>
-              : <span className="msg-text">{renderText(message.content)}</span>}
+              : (<>
+                  {message.attachment && <Photo attachment={message.attachment} />}
+                  {message.content ? <span className="msg-text">{renderText(message.content)}</span> : null}
+                </>)}
             {heartPop && <span className="heart-pop" aria-hidden="true">❤️</span>}
             {message.local ? (
               <span className="msg-time msg-status" aria-label={message.status === 'failed' ? 'Non envoyé' : 'Envoi en cours'}>
