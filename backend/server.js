@@ -16,6 +16,8 @@ const messagesRoutes = require('./routes/messages')
 const pushRoutes = require('./routes/push')
 const attachmentsRoutes = require('./routes/attachments')
 const moderationRoutes = require('./routes/moderation')
+const legalRoutes = require('./routes/legal')
+const { startRetention } = require('./services/retention')
 const { startCleanup } = require('./services/attachments')
 const http = require('http')
 const initSocket = require('./socket')
@@ -74,6 +76,7 @@ app.use('/messages', authMiddleware, messagesRoutes)
 // Routes notifications push
 app.use('/push', authMiddleware, pushRoutes)
 app.use('/attachments', authMiddleware, attachmentsRoutes)
+app.use('/legal', legalRoutes) // pages publiques : confidentialité, support
 app.use('/blocks', authMiddleware, moderationRoutes.blocks)
 app.use('/reports', authMiddleware, moderationRoutes.reports)
 // Routes recherche
@@ -102,6 +105,7 @@ db.ready
     server.listen(PORT, HOST, () => {
       console.log(`Serveur lancé sur http://${HOST || 'localhost'}:${PORT}`)
       console.log(mailer.describe())
+      startRetention()
       startCleanup() // photos : quota et envois abandonnés
     })
   })

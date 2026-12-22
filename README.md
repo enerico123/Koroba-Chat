@@ -109,6 +109,7 @@ Toutes les routes sauf `/auth/*` demandent `Authorization: Bearer <jeton>`. Les 
 | `GET /messages/:conversationId?limit&before\|after\|around` | Historique paginé |
 | `POST /messages`, `PATCH /messages/:id`, `DELETE /messages/:id`, `POST /messages/:id/reactions` | Envoyer (`clientId` = sans doublon), modifier, supprimer, réagir |
 | `GET /search?q=` | Recherche dans mes messages |
+| `GET /legal/confidentialite`, `GET /legal/support` | Pages publiques (contact : `SUPPORT_EMAIL`) |
 | `GET /blocks`, `PUT /blocks/:userId`, `DELETE /blocks/:userId`, `POST /reports` | Personnes bloquées ; signaler un message |
 | `POST /attachments?conversationId=` (corps JPEG), `GET /attachments/:id` | Envoyer une photo (puis `attachmentId` dans le message) / la lire (membres seulement, 410 si supprimée) |
 | `GET /push/key`, `POST /push/subscribe`, `POST /push/unsubscribe`, `POST /push/test` | Notifications push |

@@ -59,3 +59,6 @@ input::placeholder, textarea::placeholder { color: var(--text-muted); }
 * { scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
 .btn-danger-solid { background: var(--danger); color: #fff; }
 .btn-danger-solid:hover:not(:disabled) { filter: brightness(1.1); }
+
+.legal-links { text-align: center; font-size: 12px; color: var(--text-muted); }
+.legal-links a { color: inherit; padding: 6px 2px; display: inline-block; }
