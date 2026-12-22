@@ -6,6 +6,7 @@ export const useConversations = (api, socket, meId) => {
   const [conversations, setConversations] = useState([])
   const [activeId, setActiveId] = useState(null)
   const [loaded, setLoaded] = useState(false)
+  const [updateTick, setUpdateTick] = useState(0) // +1 à chaque changement d'une conversation (membres, nom…)
   const pageActive = usePageActive()
 
   // Les écouteurs socket lisent ces refs : pas besoin de se réabonner à chaque changement
@@ -53,24 +54,34 @@ export const useConversations = (api, socket, meId) => {
         ...conv,
         last_message: {
           id: m.id, sender_id: m.sender_id, username: m.username,
-          content: m.content, is_deleted: false, created_at: m.created_at
+          content: m.content, is_deleted: false, type: m.type || 'text', created_at: m.created_at
         },
-        unread_count: mine || viewing ? conv.unread_count : conv.unread_count + 1
+        unread_count: mine || viewing || m.type === 'system' ? conv.unread_count : conv.unread_count + 1
       }
       // La conversation active remonte en tête de liste
       setConversations(prev => [updated, ...prev.filter(c => c.id !== conv.id)])
-      if (viewing && !mine) markRead(conv.id)
+      if (viewing && !mine && m.type !== 'system') markRead(conv.id)
     }
 
     const onConversationRead = ({ conversationId, lastReadMessageId }) =>
       patch(conversationId, { unread_count: 0, last_read_message_id: lastReadMessageId })
 
+    const onUpdated = () => { reload(); setUpdateTick(t => t + 1) }
+    const onRemoved = ({ conversationId }) => {
+      setConversations(prev => prev.filter(c => c.id !== conversationId))
+      setActiveId(current => (current === conversationId ? null : current))
+    }
+
     socket.on('added_to_conversation', reload)
+    socket.on('conversation_updated', onUpdated)
+    socket.on('removed_from_conversation', onRemoved)
     socket.on('connect', reload) // après une coupure, on a pu rater des événements
     socket.on('new_message', onNewMessage)
     socket.on('conversation_read', onConversationRead)
     return () => {
       socket.off('added_to_conversation', reload)
+      socket.off('conversation_updated', onUpdated)
+      socket.off('removed_from_conversation', onRemoved)
       socket.off('connect', reload)
       socket.off('new_message', onNewMessage)
       socket.off('conversation_read', onConversationRead)
@@ -102,7 +113,7 @@ export const useConversations = (api, socket, meId) => {
   const totalUnread = useMemo(() => conversations.reduce((sum, c) => sum + c.unread_count, 0), [conversations])
 
   return useMemo(
-    () => ({ conversations, active, activeId, setActiveId, reload, createGroup, startDirect, loaded, totalUnread }),
-    [conversations, active, activeId, reload, createGroup, startDirect, loaded, totalUnread]
+    () => ({ conversations, active, activeId, setActiveId, reload, createGroup, startDirect, loaded, totalUnread, updateTick }),
+    [conversations, active, activeId, reload, createGroup, startDirect, loaded, totalUnread, updateTick]
   )
 }

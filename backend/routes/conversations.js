@@ -2,15 +2,20 @@ const express = require('express')
 const router = express.Router()
 const { run, get, all } = require('../services/db')
 const { isMember } = require('../services/membership')
-const { convRoom, userRoom } = require('../services/rooms')
+const { convRoom, userRoom, connectMember, disconnectMember } = require('../services/rooms')
+const { createSystemMessage } = require('../services/messages')
 const { parseId, cleanConvName } = require('../services/validate')
-const { listConversations, getConversationFor, markRead } = require('../services/conversations')
+const { listConversations, getConversationFor, markRead, deleteConversation } = require('../services/conversations')
 
-// Fait entrer les sockets déjà connectés d'un user dans la room de la conv,
-// et le prévient pour que sa sidebar se mette à jour.
-const connectMember = (io, userId, conversationId) => {
-  io.in(userRoom(userId)).socketsJoin(convRoom(conversationId))
-  io.to(userRoom(userId)).emit('added_to_conversation', { conversationId })
+// Si une demande simultanée vient de créer la même discussion privée, ses membres ne sont peut-être pas
+// encore tous inscrits : on patiente un court instant plutôt que de renvoyer une conversation "vide".
+const getConversationWhenReady = async (conversationId, userId) => {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const conversation = await getConversationFor(conversationId, userId)
+    if (conversation && conversation.member_ids.length >= 2) return conversation
+    await new Promise(resolve => setTimeout(resolve, 50))
+  }
+  return getConversationFor(conversationId, userId)
 }
 
 // GET /conversations -> mes conversations (non lus + dernier message), la plus récente d'abord
@@ -91,7 +96,7 @@ router.post('/', async (req, res) => {
     // Discussion privée déjà existante : on la renvoie telle quelle
     if (dmKey) {
       const existing = await get('SELECT id FROM conversations WHERE dm_key = ?', [dmKey])
-      if (existing) return res.status(200).json(await getConversationFor(existing.id, userId))
+      if (existing) return res.status(200).json(await getConversationWhenReady(existing.id, userId))
     }
 
     // 1. Créer la conversation
@@ -106,7 +111,7 @@ router.post('/', async (req, res) => {
       // Deux demandes simultanées pour la même discussion privée : la contrainte UNIQUE a tranché
       if (dmKey && err.code === 'SQLITE_CONSTRAINT') {
         const existing = await get('SELECT id FROM conversations WHERE dm_key = ?', [dmKey])
-        return res.status(200).json(await getConversationFor(existing.id, userId))
+        return res.status(200).json(await getConversationWhenReady(existing.id, userId))
       }
       throw err
     }
@@ -134,41 +139,83 @@ router.post('/', async (req, res) => {
   }
 })
 
-// POST /conversations/:id/members -> ajouter un membre (réservé aux membres d'un groupe)
-router.post('/:id/members', async (req, res) => {
+// Annonce un événement dans la conversation (message système + rafraîchissement des clients)
+const announce = async (io, conversationId, actorId, content) => {
+  const message = await createSystemMessage({ conversationId, actorId, content })
+  io.to(convRoom(conversationId)).emit('new_message', message)
+  io.to(convRoom(conversationId)).emit('conversation_updated', { conversationId })
+}
+
+// PATCH /conversations/:id -> renommer un groupe (admin)
+router.patch('/:id', async (req, res) => {
   const conversationId = parseId(req.params.id)
-  const targetId = parseId(req.body?.userId)
+  const name = cleanConvName(req.body?.name)
   if (!conversationId) return res.status(400).json({ error: 'Conversation invalide' })
-  if (!targetId) return res.status(400).json({ error: 'Utilisateur invalide' })
+  if (!name) return res.status(400).json({ error: 'Nom de groupe invalide (1 à 100 caractères)' })
 
   try {
-    // 404 (et non 403) : on ne révèle pas l'existence d'une conversation à un non-membre
-    if (!(await isMember(conversationId, req.user.id))) {
-      return res.status(404).json({ error: 'Conversation introuvable' })
-    }
-
-    const conversation = await get('SELECT is_group FROM conversations WHERE id = ?', [conversationId])
-    if (!conversation?.is_group) {
-      return res.status(400).json({ error: "Impossible d'ajouter un membre à une conversation privée" })
-    }
-
-    if (!(await get('SELECT id FROM users WHERE id = ?', [targetId]))) {
-      return res.status(404).json({ error: 'Utilisateur introuvable' })
-    }
-
-    if (await isMember(conversationId, targetId)) {
-      return res.status(400).json({ error: 'Déjà membre du groupe' })
-    }
-
-    // Le nouveau membre voit l'historique, mais rien n'y est "non lu" : son curseur démarre au dernier message
-    await run(
-      `INSERT INTO conversation_members (conversation_id, user_id, last_read_message_id)
-       VALUES (?, ?, COALESCE((SELECT MAX(id) FROM messages WHERE conversation_id = ?), 0))`,
-      [conversationId, targetId, conversationId]
+    const me = await get(
+      `SELECT cm.is_admin, c.is_group, c.name FROM conversation_members cm
+       JOIN conversations c ON c.id = cm.conversation_id
+       WHERE cm.conversation_id = ? AND cm.user_id = ?`,
+      [conversationId, req.user.id]
     )
+    if (!me) return res.status(404).json({ error: 'Conversation introuvable' })
+    if (!me.is_group) return res.status(400).json({ error: 'Une discussion privée ne se renomme pas' })
+    if (!me.is_admin) return res.status(403).json({ error: 'Réservé aux admins du groupe' })
 
-    connectMember(req.app.get('io'), targetId, conversationId)
-    res.status(201).json({ message: 'Membre ajouté ✅' })
+    if (name !== me.name) {
+      await run('UPDATE conversations SET name = ? WHERE id = ?', [name, conversationId])
+      const actor = await get('SELECT username FROM users WHERE id = ?', [req.user.id])
+      await announce(req.app.get('io'), conversationId, req.user.id, `${actor.username} a renommé le groupe en « ${name} »`)
+    }
+    res.json(await getConversationFor(conversationId, req.user.id))
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ error: 'Erreur serveur' })
+  }
+})
+
+// POST /conversations/:id/leave -> quitter un groupe
+router.post('/:id/leave', async (req, res) => {
+  const conversationId = parseId(req.params.id)
+  if (!conversationId) return res.status(400).json({ error: 'Conversation invalide' })
+
+  try {
+    const me = await get(
+      `SELECT cm.is_admin, c.is_group FROM conversation_members cm
+       JOIN conversations c ON c.id = cm.conversation_id
+       WHERE cm.conversation_id = ? AND cm.user_id = ?`,
+      [conversationId, req.user.id]
+    )
+    if (!me) return res.status(404).json({ error: 'Conversation introuvable' })
+    if (!me.is_group) return res.status(400).json({ error: 'On ne quitte pas une discussion privée' })
+
+    const io = req.app.get('io')
+    const actor = await get('SELECT username FROM users WHERE id = ?', [req.user.id])
+
+    await run('DELETE FROM conversation_members WHERE conversation_id = ? AND user_id = ?', [conversationId, req.user.id])
+    disconnectMember(io, req.user.id, conversationId)
+
+    const remaining = await all(
+      'SELECT user_id, is_admin FROM conversation_members WHERE conversation_id = ? ORDER BY joined_at, user_id',
+      [conversationId]
+    )
+    if (remaining.length === 0) {
+      await deleteConversation(conversationId) // le dernier part : le groupe disparaît
+      return res.json({ ok: true })
+    }
+
+    await announce(io, conversationId, req.user.id, `${actor.username} a quitté le groupe`)
+
+    // Plus aucun admin : le membre le plus ancien le devient
+    if (!remaining.some(m => m.is_admin)) {
+      const heir = remaining[0]
+      await run('UPDATE conversation_members SET is_admin = 1 WHERE conversation_id = ? AND user_id = ?', [conversationId, heir.user_id])
+      const heirUser = await get('SELECT username FROM users WHERE id = ?', [heir.user_id])
+      await announce(io, conversationId, heir.user_id, `${heirUser.username} est maintenant admin`)
+    }
+    res.json({ ok: true })
   } catch (err) {
     console.error(err)
     res.status(500).json({ error: 'Erreur serveur' })

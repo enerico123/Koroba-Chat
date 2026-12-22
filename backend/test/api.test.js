@@ -142,7 +142,8 @@ test('un non-membre ne peut ni lire, ni écrire, ni écouter une conversation', 
   // L'historique est lisible par les membres, pas par l'intrus
   const history = await call('GET', `/messages/${conv.id}`, { token: b.token })
   assert.equal(history.status, 200)
-  assert.equal(history.data.length, 1)
+  const texts = (Array.isArray(history.data) ? history.data : history.data.messages).filter(m => m.type === 'text')
+  assert.equal(texts.length, 1)
 })
 
 test('ajout de membre : temps réel, doublon, user inconnu', async () => {
@@ -395,4 +396,79 @@ test('discussions privées : création unique, vue de chaque côté, temps réel
   const got = waitFor(sb, 'new_message')
   await emitAck(sa, 'send_message', { conversationId: created.data.id, content: 'salut en privé' })
   assert.equal((await got).content, 'salut en privé')
+})
+
+test('membres : rôles admin, ajout/retrait, quitter, messages système', async () => {
+  const a = await register('mem_a') // créateur = admin
+  const b = await register('mem_b')
+  const c = await register('mem_c')
+  const d = await register('mem_d')
+  const conv = (await call('POST', '/conversations', { token: a.token, body: { name: 'équipe', members: [b.userId] } })).data
+  const url = (suffix = '') => `/conversations/${conv.id}/members${suffix}`
+
+  const sa = await connect(a.token)
+  const sb = await connect(b.token)
+  const sc = await connect(c.token)
+
+  // Liste des membres (admin en premier), réservée aux membres
+  const list = (await call('GET', url(), { token: b.token })).data
+  assert.deepEqual(list.map(m => [m.username, m.is_admin]), [['mem_a', true], ['mem_b', false]])
+  assert.equal(list[0].is_creator, true)
+  assert.equal((await call('GET', url(), { token: c.token })).status, 404)
+
+  // Un simple membre ne peut ni ajouter, ni retirer, ni renommer, ni promouvoir
+  assert.equal((await call('POST', url(), { token: b.token, body: { userId: c.userId } })).status, 403)
+  assert.equal((await call('DELETE', url(`/${a.userId}`), { token: b.token })).status, 403)
+  assert.equal((await call('PATCH', `/conversations/${conv.id}`, { token: b.token, body: { name: 'pirate' } })).status, 403)
+  assert.equal((await call('PUT', url(`/${b.userId}`), { token: b.token, body: { is_admin: true } })).status, 403)
+
+  // L'admin ajoute C : message système diffusé, C rejoint la room
+  const sysMsg = waitFor(sb, 'new_message')
+  const added = waitFor(sc, 'added_to_conversation')
+  assert.equal((await call('POST', url(), { token: a.token, body: { userId: c.userId } })).status, 201)
+  const sys = await sysMsg
+  assert.equal(sys.type, 'system')
+  assert.equal(sys.content, 'mem_a a ajouté mem_c')
+  await added
+
+  // Les messages système ne comptent pas comme "non lus"
+  const unreadB = (await call('GET', '/conversations', { token: b.token })).data.find(x => x.id === conv.id)
+  assert.equal(unreadB.unread_count, 0)
+
+  // Renommer
+  const renamed = await call('PATCH', `/conversations/${conv.id}`, { token: a.token, body: { name: 'les copains' } })
+  assert.equal(renamed.data.name, 'les copains')
+
+  // Promouvoir B ; on ne retire pas un admin ; le créateur ne peut pas être rétrogradé par un autre
+  assert.equal((await call('PUT', url(`/${b.userId}`), { token: a.token, body: { is_admin: true } })).status, 200)
+  assert.equal((await call('DELETE', url(`/${b.userId}`), { token: a.token })).status, 400)
+  assert.equal((await call('PUT', url(`/${a.userId}`), { token: b.token, body: { is_admin: false } })).status, 403)
+  assert.equal((await call('PUT', url(`/${b.userId}`), { token: a.token, body: { is_admin: false } })).status, 200)
+
+  // Retirer C : il reçoit l'événement et n'écoute plus la conversation
+  const removed = waitFor(sc, 'removed_from_conversation')
+  assert.equal((await call('DELETE', url(`/${c.userId}`), { token: a.token })).status, 200)
+  assert.equal((await removed).conversationId, conv.id)
+  const cSilent = staysSilent(sc, 'new_message')
+  await emitAck(sa, 'send_message', { conversationId: conv.id, content: 'C ne doit rien voir' })
+  assert.equal(await cSilent, true)
+  assert.equal((await call('GET', `/messages/${conv.id}`, { token: c.token })).status, 403)
+
+  // Quitter : A (seul admin) part → B hérite des droits
+  assert.equal((await call('POST', `/conversations/${conv.id}/leave`, { token: a.token })).status, 200)
+  const afterLeave = (await call('GET', url(), { token: b.token })).data
+  assert.deepEqual(afterLeave.map(m => [m.username, m.is_admin]), [['mem_b', true]])
+  const history = (await call('GET', `/messages/${conv.id}`, { token: b.token })).data
+  const msgs = Array.isArray(history) ? history : history.messages
+  assert.ok(msgs.some(m => m.content === 'mem_a a quitté le groupe'))
+  assert.ok(msgs.some(m => m.content === 'mem_b est maintenant admin'))
+
+  // Le dernier qui part fait disparaître le groupe
+  assert.equal((await call('POST', `/conversations/${conv.id}/leave`, { token: b.token })).status, 200)
+  assert.equal((await call('GET', '/conversations', { token: b.token })).data.some(x => x.id === conv.id), false)
+
+  // Une discussion privée ne se quitte pas et n'a pas de gestion de membres
+  const dm = (await call('POST', '/conversations', { token: c.token, body: { is_group: false, members: [d.userId] } })).data
+  assert.equal((await call('POST', `/conversations/${dm.id}/leave`, { token: c.token })).status, 400)
+  assert.equal((await call('POST', `/conversations/${dm.id}/members`, { token: c.token, body: { userId: a.userId } })).status, 400)
 })

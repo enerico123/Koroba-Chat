@@ -1,0 +1,13 @@
+.group-name { font-size: 18px; }
+.members-head { display: flex; align-items: center; justify-content: space-between; }
+.members { display: flex; flex-direction: column; gap: 2px; max-height: 320px; overflow-y: auto; }
+.member-row { display: flex; align-items: center; gap: 12px; padding: 6px 4px; border-radius: var(--radius-sm); }
+.member-row:hover { background: var(--surface-2); }
+.member-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.member-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.member-status { font-size: 12px; }
+.member-actions { display: flex; }
+.tag {
+  margin-left: 8px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600;
+  background: var(--surface-3); color: var(--accent);
+}

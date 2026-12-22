@@ -57,3 +57,5 @@ input::placeholder, textarea::placeholder { color: var(--text-muted); }
 
 /* Barres de défilement discrètes */
 * { scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
+.btn-danger-solid { background: var(--danger); color: #fff; }
+.btn-danger-solid:hover:not(:disabled) { filter: brightness(1.1); }

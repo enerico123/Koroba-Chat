@@ -45,6 +45,7 @@ const createMessage = async ({ conversationId, senderId, content }) => {
   return {
     id: row.id,
     conversationId: convId,
+    type: 'text',
     sender_id: row.sender_id,
     username: row.username, // lu en base : reste juste si le user change de pseudo
     content: row.content,
@@ -52,4 +53,22 @@ const createMessage = async ({ conversationId, senderId, content }) => {
   }
 }
 
-module.exports = { createMessage, HttpError }
+// Message système ("Alice a ajouté Bob") : enregistré dans l'historique, mais ni "non lu" ni modifiable.
+// L'appelant a déjà vérifié les droits.
+const createSystemMessage = async ({ conversationId, actorId, content }) => {
+  const inserted = await run(
+    "INSERT INTO messages (conversation_id, sender_id, content, type) VALUES (?, ?, ?, 'system')",
+    [conversationId, actorId, content]
+  )
+  const row = await get(
+    `SELECT messages.id, messages.sender_id, messages.content, messages.created_at, users.username
+     FROM messages JOIN users ON messages.sender_id = users.id WHERE messages.id = ?`,
+    [inserted.lastID]
+  )
+  return {
+    id: row.id, conversationId, type: 'system', sender_id: row.sender_id,
+    username: row.username, content: row.content, created_at: row.created_at
+  }
+}
+
+module.exports = { createMessage, createSystemMessage, HttpError }

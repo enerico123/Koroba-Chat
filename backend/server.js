@@ -7,6 +7,7 @@ const { register, login } = require('./auth/auth')
 const authMiddleware = require('./auth/middleware')
 const usersRoutes = require('./routes/users')
 const conversationsRoutes = require('./routes/conversations')
+const membersRoutes = require('./routes/members')
 const messagesRoutes = require('./routes/messages')
 const http = require('http')
 const initSocket = require('./socket')
@@ -51,6 +52,7 @@ app.post('/auth/login', loginLimiter, login)
 // Routes users
 app.use('/users', authMiddleware, usersRoutes)
 // Routes conversation
+app.use('/conversations/:id/members', authMiddleware, membersRoutes)
 app.use('/conversations', authMiddleware, conversationsRoutes)
 // Routes messages
 app.use('/messages', authMiddleware, messagesRoutes)

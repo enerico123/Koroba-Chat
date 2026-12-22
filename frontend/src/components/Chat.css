@@ -8,3 +8,7 @@
 .chat-header h2 { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-sub { font-size: 12px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-sub.typing { color: var(--accent); font-style: italic; }
+
+.chat-title-btn { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; text-align: left; border-radius: var(--radius-sm); padding: 2px; }
+.chat-title-btn:not(:disabled):hover { background: var(--surface-2); }
+.chat-title-btn:disabled { opacity: 1; cursor: default; }

@@ -40,10 +40,10 @@ export default function MessageList({ messages, meId, isGroup, loading, unreadAf
           const date = parseServerDate(message.created_at)
           const prevDate = prev && parseServerDate(prev.created_at)
           const newDay = !prevDate || !date || !isSameDay(prevDate, date)
-          const sameAuthor = prev && prev.sender_id === message.sender_id
+          const sameAuthor = prev && prev.type !== 'system' && message.type !== 'system' && prev.sender_id === message.sender_id
           const close = sameAuthor && !newDay && date && prevDate && date - prevDate < GROUP_WINDOW_MS
-          const firstUnread = unreadAfterId !== null && message.id > unreadAfterId && message.sender_id !== meId &&
-            !(prev && prev.id > unreadAfterId && prev.sender_id !== meId)
+          const firstUnread = unreadAfterId !== null && message.type !== 'system' && message.id > unreadAfterId && message.sender_id !== meId &&
+            !(prev && prev.type !== 'system' && prev.id > unreadAfterId && prev.sender_id !== meId)
 
           return (
             <Fragment key={message.id}>
