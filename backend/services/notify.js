@@ -19,7 +19,7 @@ const notifyNewMessage = async (io, message) => {
     )
     if (!conv) return
     const members = await all(
-      'SELECT user_id FROM conversation_members WHERE conversation_id = ? AND user_id != ?',
+      'SELECT user_id FROM conversation_members WHERE conversation_id = ? AND user_id != ? AND muted = 0',
       [conv.id, message.sender_id]
     )
     const targets = []

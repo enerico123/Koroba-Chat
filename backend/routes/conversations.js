@@ -28,6 +28,26 @@ router.get('/', async (req, res) => {
   }
 })
 
+// PUT /conversations/:id/mute { muted: true|false } -> sourdine pour MOI seulement (plus de push ni de son)
+router.put('/:id/mute', async (req, res) => {
+  const conversationId = parseId(req.params.id)
+  if (!conversationId) return res.status(400).json({ error: 'Conversation invalide' })
+  if (typeof req.body?.muted !== 'boolean') return res.status(400).json({ error: 'muted doit être true ou false' })
+  try {
+    const { changes } = await run(
+      'UPDATE conversation_members SET muted = ? WHERE conversation_id = ? AND user_id = ?',
+      [req.body.muted ? 1 : 0, conversationId, req.user.id]
+    )
+    if (changes === 0) return res.status(404).json({ error: 'Conversation introuvable' })
+    // Mes autres appareils se mettent à jour
+    req.app.get('io').to(userRoom(req.user.id)).emit('conversation_muted', { conversationId, muted: req.body.muted })
+    res.json({ muted: req.body.muted })
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ error: 'Erreur serveur' })
+  }
+})
+
 // POST /conversations/:id/read -> marque comme lu (jusqu'à messageId, ou jusqu'au dernier message)
 router.post('/:id/read', async (req, res) => {
   const conversationId = parseId(req.params.id)

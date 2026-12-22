@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, Search, UserPlus } from 'lucide-react'
+import { ArrowLeft, Bell, BellOff, Search, UserPlus } from 'lucide-react'
 import { useApp } from '../state/AppContext'
 import { typingLabel } from '../hooks/useTyping'
 import { useNow } from '../hooks/useNow'
@@ -17,7 +17,7 @@ import SearchPanel from './SearchPanel'
 import './Chat.css'
 
 export default function Chat() {
-  const { active, me, presence, typingNames, sendTyping, focusTarget, clearFocusTarget } = useApp()
+  const { active, me, presence, typingNames, sendTyping, focusTarget, clearFocusTarget, setMuted } = useApp()
   const [showAdd, setShowAdd] = useState(false)
   const [showInfo, setShowInfo] = useState(false)
   const now = useNow()
@@ -90,6 +90,11 @@ export default function Chat() {
         </button>
         <button className="icon-btn" onClick={() => setShowSearch(o => !o)} aria-label="Rechercher" title="Rechercher dans les messages">
           <Search size={19} />
+        </button>
+        <button className="icon-btn" onClick={() => setMuted(active.id, !active.muted)}
+                aria-label={active.muted ? 'Réactiver les notifications' : 'Couper les notifications'}
+                title={active.muted ? 'Réactiver les notifications' : 'Couper les notifications de cette discussion'}>
+          {active.muted ? <BellOff size={19} /> : <Bell size={19} />}
         </button>
         {active.is_group && active.is_admin && (
           <button className="icon-btn" onClick={() => setShowAdd(true)} aria-label="Ajouter un membre" title="Ajouter un membre">

@@ -96,7 +96,10 @@ export const useConversations = (api, socket, meId) => {
     socket.on('new_message', onNewMessage)
     socket.on('conversation_read', onConversationRead)
     socket.on('profile_updated', onUpdated) // quelqu'un a changé de pseudo : les titres suivent
+    const onMuted = ({ conversationId, muted }) => patch(conversationId, { muted }) // sourdine changée depuis un autre appareil
+    socket.on('conversation_muted', onMuted)
     return () => {
+      socket.off('conversation_muted', onMuted)
       socket.off('profile_updated', onUpdated)
       socket.off('added_to_conversation', reload)
       socket.off('message_updated', onMessageUpdated)
@@ -116,6 +119,16 @@ export const useConversations = (api, socket, meId) => {
     if (activeId && pageActive && activeUnread > 0) markRead(activeId)
   }, [activeId, pageActive, activeUnread, markRead])
 
+  // Sourdine : plus de notification ni de son pour cette discussion (affichage immédiat, annulé si le serveur refuse)
+  const setMuted = useCallback(async (conversationId, muted) => {
+    patch(conversationId, { muted })
+    try {
+      await api.put(`/conversations/${conversationId}/mute`, { muted })
+    } catch {
+      patch(conversationId, { muted: !muted })
+    }
+  }, [api, patch])
+
   const createGroup = useCallback(async (name, memberIds = []) => {
     const conv = await api.post('/conversations', { name, is_group: true, members: memberIds })
     await reload()
@@ -134,7 +147,7 @@ export const useConversations = (api, socket, meId) => {
   const totalUnread = useMemo(() => conversations.reduce((sum, c) => sum + c.unread_count, 0), [conversations])
 
   return useMemo(
-    () => ({ conversations, active, activeId, setActiveId, reload, createGroup, startDirect, loaded, totalUnread, updateTick }),
-    [conversations, active, activeId, reload, createGroup, startDirect, loaded, totalUnread, updateTick]
+    () => ({ conversations, active, activeId, setActiveId, reload, setMuted, createGroup, startDirect, loaded, totalUnread, updateTick }),
+    [conversations, active, activeId, reload, setMuted, createGroup, startDirect, loaded, totalUnread, updateTick]
   )
 }

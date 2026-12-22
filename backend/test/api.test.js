@@ -1001,3 +1001,47 @@ test('envoi fiable : un message renvoyé (même clientId) n\'est enregistré et 
   const history = (await call('GET', `/messages/${conv.id}?limit=100`, { token: b.token })).data.messages
   assert.equal(history.filter(m => m.content === 'une fois').length, 1)
 })
+
+test('sourdine : par personne et par discussion, plus de notification push', async () => {
+  const a = await register('mute_a')
+  const b = await register('mute_b')
+  const c = await register('mute_c')
+  const conv = (await call('POST', '/conversations', { token: a.token, body: { name: 'sourdine', members: [b.userId, c.userId] } })).data
+  const logFile = path.join(tmpDir, 'push.log')
+  const pushedTo = () => (fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse) : [])
+  const pause = (ms) => new Promise(r => setTimeout(r, ms))
+  for (const [u, n] of [[b, 'b'], [c, 'c']]) {
+    await call('POST', '/push/subscribe', { token: u.token, body: { endpoint: `https://push.example.com/mute-${n}`, keys: { p256dh: 'k1', auth: 'k2' } } })
+  }
+  const mute = (token, id, muted) => call('PUT', `/conversations/${id}/mute`, { token, body: { muted } })
+  const listed = async (token) => (await call('GET', '/conversations', { token })).data.find(x => x.id === conv.id)
+
+  // Validation et droits
+  assert.equal((await mute(b.token, conv.id, 'oui')).status, 400)
+  assert.equal((await mute(b.token, 999999, true)).status, 404)
+  const outsider = await register('mute_out')
+  assert.equal((await mute(outsider.token, conv.id, true)).status, 404)
+  assert.equal((await listed(b.token)).muted, false)
+
+  // B coupe : son autre appareil est prévenu, la liste le reflète, mais pas celle des autres
+  const sb = await connect(b.token)
+  const evt = waitFor(sb, 'conversation_muted')
+  assert.equal((await mute(b.token, conv.id, true)).status, 200)
+  assert.deepEqual(await evt, { conversationId: conv.id, muted: true })
+  assert.equal((await listed(b.token)).muted, true)
+  assert.equal((await listed(c.token)).muted, false)
+
+  // A écrit : C est notifié, B (en sourdine) ne l'est pas
+  fs.writeFileSync(logFile, '')
+  const sa = await connect(a.token)
+  await emitAck(sa, 'send_message', { conversationId: conv.id, content: 'coucou' })
+  await pause(300)
+  assert.deepEqual(pushedTo().map(p => p.user_id), [c.userId])
+
+  // B réactive : il est de nouveau notifié
+  assert.equal((await mute(b.token, conv.id, false)).status, 200)
+  fs.writeFileSync(logFile, '')
+  await emitAck(sa, 'send_message', { conversationId: conv.id, content: 'encore' })
+  await pause(300)
+  assert.deepEqual(pushedTo().map(p => p.user_id).sort(), [b.userId, c.userId].sort())
+})
