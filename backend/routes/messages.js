@@ -4,6 +4,7 @@ const { isMember } = require('../services/membership')
 const { createMessage, editMessage, deleteMessage, getConversationMessages } = require('../services/messages')
 const { convRoom } = require('../services/rooms')
 const { parseId } = require('../services/validate')
+const { toggleReaction } = require('../services/reactions')
 
 // GET /messages/:conversationId -> liste les messages (réservé aux membres)
 router.get('/:conversationId', async (req, res) => {
@@ -51,6 +52,17 @@ router.patch('/:id', async (req, res) => {
     const message = await editMessage({ messageId: req.params.id, userId: req.user.id, content: req.body?.content })
     req.app.get('io').to(convRoom(message.conversationId)).emit('message_updated', message)
     res.json(message)
+  } catch (err) {
+    fail(res, err)
+  }
+})
+
+// POST /messages/:id/reactions { emoji } -> pose / retire sa réaction
+router.post('/:id/reactions', async (req, res) => {
+  try {
+    const result = await toggleReaction({ messageId: req.params.id, userId: req.user.id, emoji: req.body?.emoji })
+    req.app.get('io').to(convRoom(result.conversationId)).emit('reaction_updated', result)
+    res.json(result)
   } catch (err) {
     fail(res, err)
   }

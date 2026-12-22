@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { Copy, CornerUpLeft, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
+import { Copy, CornerUpLeft, MoreHorizontal, Pencil, SmilePlus, Trash2 } from 'lucide-react'
 import { formatHour, parseServerDate } from '../lib/format'
 import MessageMenu from './MessageMenu'
+import ReactionPicker from './ReactionPicker'
 import './Message.css'
 
 const URL_RE = /(https?:\/\/[^\s<]+)/g
@@ -14,8 +15,9 @@ const renderText = (text) =>
       : part
   )
 
-export default function Message({ message, mine, showSender, canDelete, onReply, onEdit, onDelete, onJump }) {
+export default function Message({ message, mine, meId, showSender, canDelete, onReply, onEdit, onDelete, onJump, onReact }) {
   const [menuOpen, setMenuOpen] = useState(false)
+  const [pickerOpen, setPickerOpen] = useState(false)
   const date = parseServerDate(message.created_at)
 
   if (message.type === 'system') {
@@ -33,8 +35,17 @@ export default function Message({ message, mine, showSender, canDelete, onReply,
   ]
 
   const actions = !deleted && (
-    <div className={`msg-actions ${menuOpen ? 'open' : ''}`}>
-      <button className="icon-btn" aria-label="Répondre" title="Répondre" onClick={() => onReply(message)}>
+    <div className={`msg-actions ${menuOpen || pickerOpen ? 'open' : ''}`}>
+      <div className="msg-more">
+        <button className="icon-btn" aria-label="Réagir" title="Réagir" onClick={() => setPickerOpen(o => !o)}>
+          <SmilePlus size={16} />
+        </button>
+        {pickerOpen && (
+          <ReactionPicker align={mine ? 'right' : 'left'} onClose={() => setPickerOpen(false)}
+                          onPick={(emoji) => onReact(message, emoji)} />
+        )}
+      </div>
+      <button className="icon-btn msg-reply-btn" aria-label="Répondre" title="Répondre" onClick={() => onReply(message)}>
         <CornerUpLeft size={16} />
       </button>
       <div className="msg-more">
@@ -71,6 +82,17 @@ export default function Message({ message, mine, showSender, canDelete, onReply,
           </div>
           {!mine && actions}
         </div>
+        {!deleted && message.reactions?.length > 0 && (
+          <div className="reactions">
+            {message.reactions.map(r => (
+              <button key={r.emoji} className={`reaction ${r.user_ids.includes(meId) ? 'mine' : ''}`}
+                      onClick={() => onReact(message, r.emoji)}
+                      title={r.user_ids.includes(meId) ? 'Retirer ma réaction' : 'Réagir aussi'}>
+                <span>{r.emoji}</span><span className="count">{r.user_ids.length}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   )

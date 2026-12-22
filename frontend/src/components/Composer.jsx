@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Pencil, SendHorizontal, CornerUpLeft, X } from 'lucide-react'
+import { Pencil, SendHorizontal, CornerUpLeft, Smile, X } from 'lucide-react'
+import EmojiPicker from './EmojiPicker'
 import './Composer.css'
 
 const MAX_LENGTH = 2000
@@ -9,6 +10,7 @@ const MAX_LENGTH = 2000
 export default function Composer({ onSend, onTyping, replyTo, editing, onCancelContext, onSaveEdit, onEditLast }) {
   const [text, setText] = useState('')
   const [error, setError] = useState(null)
+  const [showEmoji, setShowEmoji] = useState(false)
   const ref = useRef(null)
   const lastTypingSent = useRef(0)
 
@@ -62,6 +64,21 @@ export default function Composer({ onSend, onTyping, replyTo, editing, onCancelC
     }
   }
 
+  // Insère l'emoji à la position du curseur
+  const insertEmoji = (emoji) => {
+    const el = ref.current
+    const start = el?.selectionStart ?? text.length
+    const end = el?.selectionEnd ?? text.length
+    const next = (text.slice(0, start) + emoji + text.slice(end)).slice(0, MAX_LENGTH)
+    setText(next)
+    setShowEmoji(false)
+    requestAnimationFrame(() => {
+      el?.focus()
+      el?.setSelectionRange(start + emoji.length, start + emoji.length)
+      resize()
+    })
+  }
+
   const cancelContext = () => {
     if (editing) setText('')
     onCancelContext()
@@ -93,6 +110,12 @@ export default function Composer({ onSend, onTyping, replyTo, editing, onCancelC
       )}
       {error && <p className="error-text composer-error">{error}</p>}
       <div className="composer">
+        <div className="composer-emoji">
+          <button className="icon-btn" onClick={() => setShowEmoji(o => !o)} aria-label="Emojis" title="Emojis" type="button">
+            <Smile size={21} />
+          </button>
+          {showEmoji && <EmojiPicker className="composer-picker" onPick={insertEmoji} onClose={() => setShowEmoji(false)} />}
+        </div>
         <textarea ref={ref} rows={1} value={text} maxLength={MAX_LENGTH}
                   placeholder={editing ? 'Modifier le message…' : 'Écrire un message…'}
                   onChange={(e) => { setText(e.target.value); resize(); if (!editing) signalTyping(e.target.value.trim().length > 0) }}

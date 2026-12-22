@@ -529,3 +529,48 @@ test('messages : réponse, modification, suppression', async () => {
   // Un message supprimé ne se modifie plus
   assert.equal((await call('PATCH', `/messages/${first.id}`, { token: a.token, body: { content: 'ressuscité' } })).status, 400)
 })
+
+test('réactions : poser / retirer, temps réel, validation, droits', async () => {
+  const a = await register('react_a')
+  const b = await register('react_b')
+  const c = await register('react_c')
+  const conv = (await call('POST', '/conversations', { token: a.token, body: { name: 'emoji', members: [b.userId] } })).data
+  const sa = await connect(a.token)
+  const sb = await connect(b.token)
+  const msg = (await emitAck(sa, 'send_message', { conversationId: conv.id, content: 'réagissez !' })).message
+  assert.deepEqual(msg.reactions, [])
+
+  // B pose 👍 : A le voit en direct
+  const seen = waitFor(sa, 'reaction_updated')
+  const r1 = await call('POST', `/messages/${msg.id}/reactions`, { token: b.token, body: { emoji: '👍' } })
+  assert.equal(r1.status, 200)
+  assert.deepEqual((await seen).reactions, [{ emoji: '👍', user_ids: [b.userId] }])
+
+  // A pose aussi 👍 et ❤️ ; B retire son 👍 en la reposant
+  await call('POST', `/messages/${msg.id}/reactions`, { token: a.token, body: { emoji: '👍' } })
+  await call('POST', `/messages/${msg.id}/reactions`, { token: a.token, body: { emoji: '❤️' } })
+  const r2 = await call('POST', `/messages/${msg.id}/reactions`, { token: b.token, body: { emoji: '👍' } })
+  assert.deepEqual(r2.data.reactions, [{ emoji: '👍', user_ids: [a.userId] }, { emoji: '❤️', user_ids: [a.userId] }])
+
+  // Emojis composés acceptés ; texte et n'importe quoi refusés
+  for (const emoji of ['👍🏽', '🇫🇷', '👨‍👩‍👧']) {
+    assert.equal((await call('POST', `/messages/${msg.id}/reactions`, { token: b.token, body: { emoji } })).status, 200)
+  }
+  for (const emoji of ['a', 'hello', '👍👍', '', '<script>', 42, null]) {
+    assert.equal((await call('POST', `/messages/${msg.id}/reactions`, { token: b.token, body: { emoji } })).status, 400)
+  }
+
+  // Un étranger ne voit ni ne réagit ; l'historique contient les réactions
+  assert.equal((await call('POST', `/messages/${msg.id}/reactions`, { token: c.token, body: { emoji: '👍' } })).status, 404)
+  const history = (await call('GET', `/messages/${conv.id}`, { token: b.token })).data
+  const arr = Array.isArray(history) ? history : history.messages
+  assert.ok(arr.find(m => m.id === msg.id).reactions.length >= 2)
+
+  // Supprimer le message efface ses réactions
+  await call('DELETE', `/messages/${msg.id}`, { token: a.token })
+  const after = (await call('GET', `/messages/${conv.id}`, { token: b.token })).data
+  const arr2 = Array.isArray(after) ? after : after.messages
+  assert.deepEqual(arr2.find(m => m.id === msg.id).reactions, [])
+  assert.equal((await call('POST', `/messages/${msg.id}/reactions`, { token: b.token, body: { emoji: '👍' } })).status, 400)
+  assert.ok(sb)
+})
