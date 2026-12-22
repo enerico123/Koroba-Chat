@@ -1247,3 +1247,72 @@ test('pseudo : 15 caractères maximum (inscription et changement de pseudo)', as
   assert.equal((await rename('z'.repeat(16))).status, 400)
   assert.equal((await rename('z'.repeat(15))).status, 200)
 })
+
+test('suppression de compte : données effacées, groupes et discussions privées cohérents, pseudo libéré', async () => {
+  const a = await register('del_a')
+  const b = await register('del_b')
+  const c = await register('del_c')
+  const group = (await call('POST', '/conversations', { token: b.token, body: { name: 'groupe de del_b', members: [a.userId, c.userId] } })).data
+  const solo = (await call('POST', '/conversations', { token: b.token, body: { name: 'seul', members: [] } })).data
+  const dm = (await call('POST', '/conversations', { token: a.token, body: { is_group: false, members: [b.userId] } })).data
+  const sa = await connect(a.token)
+  const sb = await connect(b.token)
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(300, 5), Buffer.from([0xff, 0xd9])])
+  const photo = await (await fetch(BASE + `/attachments?conversationId=${group.id}`, { method: 'POST', headers: { Authorization: `Bearer ${b.token}`, 'Content-Type': 'image/jpeg' }, body: jpeg })).json()
+  const photoMsg = await emitAck(sb, 'send_message', { conversationId: group.id, content: 'ma photo', attachmentId: photo.id })
+  await emitAck(sb, 'send_message', { conversationId: dm.id, content: 'secret de del_b' })
+  const aMsg = await emitAck(sa, 'send_message', { conversationId: dm.id, content: 'message de del_a' })
+  assert.equal((await call('POST', `/messages/${aMsg.message.id}/reactions`, { token: b.token, body: { emoji: '👍' } })).status, 200)
+  const del = (token, body) => call('POST', '/users/me/delete', { token, body })
+  const photoStatus = async () => (await fetch(BASE + `/attachments/${photo.id}`, { headers: { Authorization: `Bearer ${a.token}` } })).status
+
+  // Confirmation obligatoire
+  assert.equal((await del(b.token, {})).status, 403)
+  assert.equal((await del(b.token, { password: 'mauvais' })).status, 403)
+  assert.equal(await photoStatus(), 200)
+
+  // Suppression
+  const prof = waitFor(sa, 'profile_updated')
+  assert.equal((await del(b.token, { password: 'secret123' })).status, 200)
+  assert.deepEqual(await prof, { userId: b.userId, username: `Ancien membre #${b.userId}` })
+  assert.equal((await call('GET', '/conversations', { token: b.token })).status, 401) // plus de session
+
+  // Ses photos et ses messages disparaissent ; ceux des autres restent
+  assert.equal(await photoStatus(), 410)
+  const groupHistory = (await call('GET', `/messages/${group.id}`, { token: a.token })).data.messages
+  assert.equal(groupHistory.find(m => m.id === photoMsg.message.id).is_deleted, true)
+  assert.equal(groupHistory.find(m => m.id === photoMsg.message.id).attachment, null)
+  assert.ok(groupHistory.some(m => m.type === 'system' && m.content === `Ancien membre #${b.userId} a quitté le groupe`))
+  const dmHistory = (await call('GET', `/messages/${dm.id}`, { token: a.token })).data.messages
+  assert.equal(dmHistory.find(m => m.content === 'message de del_a').is_deleted, false)
+  assert.equal(dmHistory.filter(m => m.content === 'secret de del_b').length, 0)
+  assert.deepEqual(dmHistory.find(m => m.id === aMsg.message.id).reactions, []) // sa réaction a disparu
+
+  // Le groupe : del_b n'en fait plus partie, un autre membre est devenu admin ; son groupe « seul » a disparu
+  const list = (await call('GET', '/conversations', { token: a.token })).data
+  const g = list.find(x => x.id === group.id)
+  assert.equal(g.member_ids.includes(b.userId), false)
+  assert.equal((await call('GET', `/conversations/${group.id}/members`, { token: a.token })).data.filter(m => m.is_admin).length, 1)
+  assert.equal((await call("GET", `/messages/${solo.id}`, { token: a.token })).status, 403)
+
+  // La discussion privée reste, avec un nom d'ancien membre ; il n'est ni cherchable ni ajoutable
+  assert.equal(list.find(x => x.id === dm.id).other_user.username, `Ancien membre #${b.userId}`)
+  assert.deepEqual((await call('GET', '/users/search?q=del_b', { token: a.token })).data, [])
+  assert.equal((await call('GET', '/users?search=del_b', { token: a.token })).data, null)
+  assert.equal((await call('GET', '/users/contacts', { token: a.token })).data.some(u => u.id === b.userId), false)
+  assert.notEqual((await call('POST', '/conversations', { token: a.token, body: { name: 'fantômes', members: [b.userId] } })).status, 201)
+
+  // Pseudo et email libérés ; le pseudo réservé aux anciens membres est refusé
+  assert.equal((await call('POST', '/auth/register', { body: { username: 'del_b', email: 'del_b@test.com', password: 'secret123' } })).status, 201)
+  assert.equal((await call('POST', '/auth/register', { body: { username: 'Ancien membre 9', email: 'am9@test.com', password: 'secret123' } })).status, 400)
+
+  // Compte Google sans mot de passe : on confirme en tapant son pseudo
+  const gtok = 'fake:' + JSON.stringify({ aud: 'test-client-id.apps.googleusercontent.com', sub: 'g-del-1', email: 'del.g@gmail.com', email_verified: true, name: 'DelGee' })
+  const g1 = await call('POST', '/auth/google', { body: { credential: gtok } })
+  assert.equal(g1.status, 200)
+  assert.equal((await del(g1.data.token, { confirm: 'quelqun' })).status, 403)
+  assert.equal((await del(g1.data.token, { confirm: 'delgee' })).status, 200)
+  const g2 = await call('POST', '/auth/google', { body: { credential: gtok } }) // se reconnecter crée un compte tout neuf
+  assert.equal(g2.status, 200)
+  assert.notEqual(g2.data.userId, g1.data.userId)
+})

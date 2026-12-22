@@ -15,7 +15,8 @@ Elle s'utilise dans le navigateur **et s'installe sur l'écran d'accueil du tél
 
 **Compte**
 - Inscription / connexion (mot de passe bcrypt) ou **Connexion avec Google** ([docs/GOOGLE.md](docs/GOOGLE.md))
-- Photo de profil, changement de pseudo et de mot de passe (les autres appareils sont déconnectés)
+- Photo de profil, changement de pseudo (15 caractères max) et de mot de passe (les autres appareils sont déconnectés)
+- **Suppression de compte** (Mon profil, tout en bas) : messages et photos effacés, groupes quittés, pseudo et email libérés
 - **Mot de passe oublié** : lien par email (valable 30 min, une seule fois) et **confirmation d'email** à l'inscription ([docs/EMAIL.md](docs/EMAIL.md)) ; en secours, réinitialisation depuis le serveur ([docs/ADMIN.md](docs/ADMIN.md))
 - Thème clair / sombre / automatique
 
@@ -100,7 +101,7 @@ Toutes les routes sauf `/auth/*` demandent `Authorization: Bearer <jeton>`. Les 
 | `GET /auth/config`, `POST /auth/google`, `POST /auth/google/redirect` | Connexion avec Google |
 | `POST /auth/forgot`, `POST /auth/reset`, `POST /auth/verify`, `POST /auth/resend-verification` | Mot de passe oublié, nouveau mot de passe, confirmation d'email |
 | `GET /users/search?q=`, `GET /users/contacts`, `GET /users/:id` | Trouver quelqu'un (3 lettres min.), mes contacts, un profil |
-| `PUT /users/:id`, `POST /users/me/password` | Changer son pseudo / son mot de passe |
+| `PUT /users/:id`, `POST /users/me/password`, `POST /users/me/delete` | Changer son pseudo / son mot de passe, supprimer son compte |
 | `PUT /users/me/avatar`, `DELETE /users/me/avatar`, `GET /users/:id/avatar` | Photo de profil (JPEG ≤ 100 Ko) |
 | `GET /conversations`, `POST /conversations`, `POST /conversations/:id/read` | Mes conversations, création (groupe ou privée), marquer comme lu |
 | `GET/POST/DELETE /conversations/:id/members…` | Membres, admins, quitter |

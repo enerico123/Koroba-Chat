@@ -103,7 +103,7 @@ router.post('/', async (req, res) => {
   try {
     if (memberIds.length > 0) {
       const found = await all(
-        `SELECT id FROM users WHERE id IN (${memberIds.map(() => '?').join(',')})`,
+        `SELECT id FROM users WHERE deleted_at IS NULL AND id IN (${memberIds.map(() => '?').join(',')})`,
         memberIds
       )
       if (found.length !== memberIds.length) {

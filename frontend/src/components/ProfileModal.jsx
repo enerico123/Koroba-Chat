@@ -27,6 +27,26 @@ export default function ProfileModal({ onClose }) {
   const [pwBusy, setPwBusy] = useState(false)
   const needsCurrent = me.password_set !== 0 // un compte créé via Google peut choisir un mot de passe sans l'ancien
 
+  // Suppression du compte (confirmée par le mot de passe, ou par le pseudo pour un compte Google sans mot de passe)
+  const [delOpen, setDelOpen] = useState(false)
+  const [delValue, setDelValue] = useState('')
+  const [delBusy, setDelBusy] = useState(false)
+  const [delError, setDelError] = useState(null)
+  const deleteAccount = async (e) => {
+    e.preventDefault()
+    if (delBusy) return
+    setDelBusy(true)
+    setDelError(null)
+    try {
+      await api.post('/users/me/delete', needsCurrent ? { password: delValue } : { confirm: delValue })
+      window.dispatchEvent(new CustomEvent('koroba:notice', { detail: { type: 'ok', text: 'Ton compte a été supprimé.' } }))
+      onLogout()
+    } catch (err) {
+      setDelError(err.message)
+      setDelBusy(false)
+    }
+  }
+
   const choose = async (e) => {
     const file = e.target.files?.[0]
     e.target.value = '' // permet de rechoisir la même photo
@@ -143,6 +163,27 @@ export default function ProfileModal({ onClose }) {
         <button type="button" className="btn btn-danger profile-logout" onClick={onLogout}>
           <LogOut size={16} /> Se déconnecter
         </button>
+      </section>
+
+      <section className="profile-section">
+        {!delOpen ? (
+          <button type="button" className="profile-delete-link" onClick={() => setDelOpen(true)}>Supprimer mon compte</button>
+        ) : (
+          <form className="profile-delete" onSubmit={deleteAccount}>
+            <h4>Supprimer mon compte</h4>
+            <p className="small">
+              C'est <strong>définitif</strong>. Tes messages et tes photos sont effacés, tu quittes tous tes groupes, et tes
+              discussions privées restent chez les autres sous le nom « Ancien membre ». Ton pseudo et ton email redeviennent libres.
+            </p>
+            <input type={needsCurrent ? 'password' : 'text'} value={delValue} autoComplete={needsCurrent ? 'current-password' : 'off'}
+                   autoCapitalize="off" spellCheck={false} required
+                   placeholder={needsCurrent ? 'Ton mot de passe, pour confirmer' : `Tape ton pseudo (${me.username}) pour confirmer`}
+                   onChange={(e) => { setDelValue(e.target.value); setDelError(null) }} />
+            {delError && <p className="error-text">{delError}</p>}
+            <button className="btn btn-danger" disabled={delBusy || !delValue}>{delBusy ? '…' : 'Supprimer définitivement mon compte'}</button>
+            <button type="button" className="btn btn-ghost" onClick={() => { setDelOpen(false); setDelValue(''); setDelError(null) }}>Annuler</button>
+          </form>
+        )}
       </section>
     </Modal>
   )
