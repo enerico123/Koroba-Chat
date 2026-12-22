@@ -8,6 +8,8 @@ import './MessageSheet.css'
 // Feuille d'actions affichée en bas de l'écran après un appui long sur un message (mobile).
 export default function MessageSheet({ message, meId, items, onReact, onClose }) {
   const [moreEmojis, setMoreEmojis] = useState(false)
+  const [armed, setArmed] = useState(false)
+  useEffect(() => { const t = setTimeout(() => setArmed(true), 350); return () => clearTimeout(t) }, [])
 
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape') onClose() }
@@ -18,7 +20,7 @@ export default function MessageSheet({ message, meId, items, onReact, onClose })
   const react = (emoji) => { onClose(); onReact(emoji) }
 
   return createPortal(
-    <div className="sheet-overlay" onClick={onClose}>
+    <div className="sheet-overlay" style={armed ? undefined : { pointerEvents: 'none' }} onClick={onClose}>
       <div className="sheet" role="dialog" aria-label="Actions du message" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-handle" />
         {moreEmojis ? (

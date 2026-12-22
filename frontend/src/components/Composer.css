@@ -1,4 +1,4 @@
-.composer-wrap { padding: 8px 14px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); background: var(--surface); }
+.composer-wrap { min-width: 0; padding: 8px 14px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); background: var(--surface); }
 .composer { display: flex; align-items: flex-end; gap: 8px; }
 .composer textarea {
   flex: 1; min-width: 0; resize: none; max-height: 140px; line-height: 1.35;
@@ -15,6 +15,7 @@
   display: flex; align-items: center; gap: 10px; margin-bottom: 8px; padding: 6px 6px 6px 12px;
   border-left: 3px solid var(--accent); border-radius: 8px; background: var(--surface-2); color: var(--accent);
 }
+.composer-context { min-width: 0; }
 .composer-context-text { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 13px; }
 .composer-context-text strong { color: var(--accent); }
 .composer-context-text span { color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

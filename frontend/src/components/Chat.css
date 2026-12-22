@@ -1,4 +1,4 @@
-.chat { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--bg); }
+.chat { min-width: 0; position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--bg); }
 .chat-empty { height: 100%; display: grid; place-items: center; }
 .chat-header {
   display: flex; align-items: center; gap: 12px; padding: 10px 14px;
