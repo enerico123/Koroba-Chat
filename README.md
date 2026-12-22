@@ -1,131 +1,145 @@
 # Koroba-Chat
 
-Une application de messagerie temps réel construite avec Node.js et React.
+Messagerie instantanée entre amis : Node.js / Express / SQLite / socket.io côté serveur, React / Vite côté navigateur.
+Elle s'utilise dans le navigateur **et s'installe sur l'écran d'accueil du téléphone** (PWA, notifications comprises).
 
 ## Fonctionnalités
 
-- Inscription / connexion (JWT, mots de passe hashés avec bcrypt)
-- Groupes de discussion et ajout de membres par pseudo exact
-- Messages en temps réel (WebSocket), historique conservé en base
-- Accès réservé aux membres : un utilisateur ne peut lire, écrire ni écouter que ses propres conversations
+**Discussions**
+- Messages privés (1 à 1) et groupes (admins, ajout / retrait de membres, messages système « X a ajouté Y »)
+- Temps réel (WebSocket) : messages, « est en train d'écrire… », en ligne / hors ligne, dernière connexion
+- Répondre à un message, modifier, supprimer, réactions emoji (double clic / double appui = ❤️)
+- Messages non lus (compteur, séparateur « Nouveaux messages », pastille sur l'icône), historique par pages, recherche
+- **Envoi fiable** : un message s'affiche tout de suite, attend si le réseau coupe et repart seul, sans doublon
+
+**Compte**
+- Inscription / connexion (mot de passe bcrypt) ou **Connexion avec Google** ([docs/GOOGLE.md](docs/GOOGLE.md))
+- Photo de profil, changement de pseudo et de mot de passe (les autres appareils sont déconnectés)
+- Mot de passe oublié : réinitialisation depuis le serveur ([docs/ADMIN.md](docs/ADMIN.md))
+- Thème clair / sombre / automatique
+
+**Mobile** ([docs/MOBILE.md](docs/MOBILE.md))
+- Interface pensée pour le téléphone : un écran à la fois, appui long sur un message, clavier géré, zones tactiles de 44 px
+- Installable sur l'écran d'accueil (bandeau d'installation), **notifications push** même appli fermée
+
+**Sécurité**
+- Accès réservé aux membres : on ne lit, n'écrit ni n'écoute que ses propres conversations
+- Sessions révocables, anti brute-force (connexion, inscription, mot de passe, API), en-têtes de sécurité, CORS fermé, tests automatiques
 
 ## Stack technique
 
-### Backend (JavaScript)
-| Librairie | Rôle |
+| Backend | Rôle |
 |---|---|
-| **express** | Serveur et gestion des routes GET/POST |
-| **socket.io** | Temps réel (WebSocket) |
-| **sqlite3** | Base de données |
-| **jsonwebtoken** | Création et vérification des tokens JWT |
-| **bcryptjs** | Hash des mots de passe |
-| **cors** | Communication entre frontend et backend |
-| **dotenv** | Variables d'environnement (`.env`) |
+| express 5, socket.io | API REST et temps réel |
+| sqlite3 | Base de données (migrations dans `backend/migrations/`) |
+| jsonwebtoken, bcryptjs | Sessions et mots de passe |
+| web-push | Notifications push (clés VAPID créées au premier démarrage) |
+| google-auth-library | Vérification des jetons Google |
+| helmet, express-rate-limit | En-têtes de sécurité, limitation de débit |
 
-### Frontend (JavaScript)
-| Librairie | Rôle |
+| Frontend | Rôle |
 |---|---|
-| **react** | Composants UI réutilisables |
-| **react-dom** | Affichage React dans le navigateur |
-| **vite** | Serveur de développement (proxy `/api` et `/socket.io` vers le backend) |
-| **socket.io-client** | Temps réel côté navigateur |
-| **lucide-react** | Icônes |
+| react 19, vite 7 | Interface et serveur de développement (proxy `/api` et `/socket.io`) |
+| socket.io-client | Temps réel |
+| lucide-react | Icônes |
 
-## Installation
+## Développer en local
 
-### Backend
 ```bash
+# Backend
 cd backend
 npm install
 cp .env.example .env     # puis remplace JWT_SECRET par un secret aléatoire
-npm start                # ou : npm run dev (redémarre à chaque modification)
-```
+npm run dev              # http://localhost:3000 (redémarre à chaque modification)
 
-Générer un secret :
-```bash
-node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-```
-
-### Frontend
-```bash
+# Frontend (autre terminal)
 cd frontend
 npm install
-npm run dev
+npm run dev              # http://localhost:5173
 ```
 
-Ouvre ensuite http://localhost:5173 (le backend écoute sur http://localhost:3000).
+Générer un secret : `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
 
-### Tester avec plusieurs utilisateurs
-Le token est stocké dans le `localStorage`, partagé entre les onglets d'un même navigateur.
-Pour être connecté avec deux comptes en même temps : fenêtre privée, second navigateur ou second profil Chrome.
-Pour tester depuis un téléphone sur le même Wi-Fi : `npm run dev -- --host`, puis ouvre l'adresse « Network » affichée.
+- **Deux comptes en même temps** : le jeton est dans le `localStorage`, partagé entre les onglets. Utilise une fenêtre privée, un autre navigateur ou un autre profil Chrome.
+- **Depuis un téléphone sur le même Wi-Fi** : `npm run dev -- --host`, puis l'adresse « Network » affichée. (Les notifications et l'installation exigent HTTPS : elles ne marchent qu'en production.)
+- **Tests** : `cd backend && npm test`. Ils lancent un vrai serveur sur un port et une base temporaires ; ta base n'est jamais touchée.
+- **Icônes de l'appli** : `node frontend/scripts/make-icons.cjs` les régénère.
 
-### Tests backend
-```bash
-cd backend
-npm test
-```
-Les tests lancent un vrai serveur sur un port et une base temporaires (ta base `database.db` n'est jamais touchée).
+## Mise en ligne
 
-## Déploiement
-Guide complet pour un serveur Ubuntu (Caddy + systemd + sauvegardes + accès à la base) : [docs/DEPLOY.md](docs/DEPLOY.md).
+| Besoin | Guide |
+|---|---|
+| Installer sur un serveur Ubuntu (Caddy + systemd + sauvegardes) | [docs/DEPLOY.md](docs/DEPLOY.md) |
+| Déploiement automatique à chaque fusion sur `main` (GitHub Actions) | [docs/CICD.md](docs/CICD.md) |
+| Activer la connexion Google | [docs/GOOGLE.md](docs/GOOGLE.md) |
+| Mot de passe oublié, liste des comptes | [docs/ADMIN.md](docs/ADMIN.md) |
+| Installer sur téléphone, notifications, version iOS native | [docs/MOBILE.md](docs/MOBILE.md) |
 
 ## Variables d'environnement (`backend/.env`)
 
 | Variable | Obligatoire | Rôle |
 |---|---|---|
-| `JWT_SECRET` | oui | Secret de signature des tokens (le serveur refuse de démarrer sans) |
-| `PORT` | non | Port du backend (3000 par défaut) |
-| `DB_PATH` | non | Chemin de la base SQLite (`backend/database.db` par défaut) |
-| `HOST`, `TRUST_PROXY`, `CORS_ORIGIN`, `ALLOW_REGISTRATION`, `*_RATE_MAX` | non | Production et anti-abus, voir `backend/.env.example` |
+| `JWT_SECRET` | oui | Secret de signature des sessions (le serveur refuse de démarrer sans) |
+| `GOOGLE_CLIENT_ID` | non | Active « Continuer avec Google » |
+| `ALLOW_REGISTRATION` | non | `false` ferme les inscriptions (Google compris) |
+| `PORT`, `HOST`, `DB_PATH`, `TRUST_PROXY`, `CORS_ORIGIN` | non | Réglages de production |
+| `VAPID_SUBJECT`, `SESSION_CHECK_MS`, `*_RATE_MAX` | non | Notifications, vérification des sessions, limites anti-abus |
+
+Détail et valeurs par défaut : `backend/.env.example`.
 
 ## API
 
-Toutes les routes sauf `/auth/*` demandent `Authorization: Bearer <token>`.
+Toutes les routes sauf `/auth/*` demandent `Authorization: Bearer <jeton>`. Les erreurs sont toujours `{ "error": "…" }`.
 
 | Route | Rôle |
 |---|---|
 | `POST /auth/register`, `POST /auth/login` | Création de compte / connexion |
-| `GET /users?search=pseudo` | Trouve un utilisateur par pseudo exact |
-| `GET /users/:id` | Profil (l'email n'est visible que par son propriétaire) |
-| `PUT /users/:id` | Modifie son propre pseudo |
-| `GET /conversations` | Mes conversations |
-| `POST /conversations` | Crée un groupe (`name`, `members`) |
-| `POST /conversations/:id/members` | Ajoute un membre (réservé aux membres du groupe) |
-| `GET /messages/:conversationId` | Historique (réservé aux membres) |
-| `POST /messages` | Envoie un message (même logique que le socket) |
+| `GET /auth/config`, `POST /auth/google`, `POST /auth/google/redirect` | Connexion avec Google |
+| `GET /users/search?q=`, `GET /users/contacts`, `GET /users/:id` | Trouver quelqu'un (3 lettres min.), mes contacts, un profil |
+| `PUT /users/:id`, `POST /users/me/password` | Changer son pseudo / son mot de passe |
+| `PUT /users/me/avatar`, `DELETE /users/me/avatar`, `GET /users/:id/avatar` | Photo de profil (JPEG ≤ 100 Ko) |
+| `GET /conversations`, `POST /conversations`, `POST /conversations/:id/read` | Mes conversations, création (groupe ou privée), marquer comme lu |
+| `GET/POST/DELETE /conversations/:id/members…` | Membres, admins, quitter |
+| `GET /messages/:conversationId?limit&before\|after\|around` | Historique paginé |
+| `POST /messages`, `PATCH /messages/:id`, `DELETE /messages/:id`, `POST /messages/:id/reactions` | Envoyer (`clientId` = sans doublon), modifier, supprimer, réagir |
+| `GET /search?q=` | Recherche dans mes messages |
+| `GET /push/key`, `POST /push/subscribe`, `POST /push/unsubscribe`, `POST /push/test` | Notifications push |
 
 ### WebSocket (socket.io)
-Connexion avec `auth: { token }`. Le serveur fait rejoindre automatiquement toutes les conversations de l'utilisateur.
+Connexion avec `auth: { token }`. Le serveur fait rejoindre toutes les conversations de l'utilisateur.
 
 | Événement | Sens | Rôle |
 |---|---|---|
-| `send_message` `{ conversationId, content }` | client → serveur | Envoie un message (callback d'acquittement `{ ok, error }`) |
-| `new_message` | serveur → client | Nouveau message d'une conversation dont on est membre |
-| `added_to_conversation` `{ conversationId }` | serveur → client | On vient d'être ajouté à une conversation |
+| `send_message` `{ conversationId, content, replyTo?, clientId? }` | client → serveur | Envoie un message (acquittement `{ ok, message \| error }`) |
+| `typing` `{ conversationId, isTyping }`, `visibility` `true\|false` | client → serveur | « écrit… » ; appli visible ou non (pas de push si visible) |
+| `new_message`, `message_updated`, `message_deleted`, `reaction_updated` | serveur → client | Vie d'une conversation |
+| `presence`, `presence_snapshot`, `typing` | serveur → client | En ligne / hors ligne, « écrit… » |
+| `added_to_conversation`, `removed_from_conversation`, `conversation_updated`, `conversation_read` | serveur → client | Liste des conversations |
+| `avatar_updated`, `profile_updated` | serveur → client | Photo ou pseudo changé |
 
 ## Structure du projet
 
 ```
 Koroba-Chat/
 ├── backend/
-│   ├── server.js          # Express + démarrage
-│   ├── socket.js          # WebSocket
-│   ├── database.js        # SQLite + création des tables
-│   ├── auth/              # register/login, JWT, hash, middleware
-│   ├── routes/            # users, conversations, messages
-│   ├── middleware/        # limitation de débit
-│   ├── services/          # logique partagée REST + socket (membership, messages, validation)
-│   └── test/              # tests d'intégration
-├── deploy/                # install.sh, update.sh, backup.sh, Caddyfile, service systemd
-├── docs/DEPLOY.md
-└── frontend/
-    └── src/
-        ├── App.jsx        # session, socket partagé, fetch authentifié
-        ├── components/    # Login, Register, Sidebar, Chat, Message
-        └── api/
+│   ├── server.js, socket.js, database.js
+│   ├── auth/          # connexion, Google, jetons, identification (sessions révocables)
+│   ├── routes/        # users, conversations, members, messages, search, push
+│   ├── services/      # logique partagée REST + socket (messages, push, avatars, présence…)
+│   ├── middleware/    # limitation de débit
+│   ├── migrations/    # schéma de la base, appliqué au démarrage
+│   ├── scripts/       # admin.js (mot de passe oublié)
+│   └── test/          # tests d'intégration
+├── frontend/
+│   ├── public/        # manifeste PWA, service worker (notifications), icônes
+│   └── src/           # components, hooks, state (contexte), lib, styles
+├── deploy/            # install.sh, update.sh, backup.sh, koroba-admin, Caddyfile, service systemd
+├── .github/workflows/ # CI (tests, build) et déploiement automatique
+└── docs/
 ```
 
-## Structure db
+## Structure de la base
 
 ![alt text](tmp/image.png)
+
+> Ce schéma date d'avant les dernières fonctions (réactions, notifications, photos, Google). Le schéma exact est dans `backend/database.js` et `backend/migrations/`.

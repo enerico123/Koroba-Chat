@@ -42,11 +42,16 @@ Puis ouvre `https://mon-site.duckdns.org`.
 
 ## 3. Mettre à jour
 
+**Automatiquement** : chaque fusion dans `main` déploie toute seule (GitHub Actions, voir [CICD.md](CICD.md)).
+
+À la main :
 ```bash
 sudo bash /opt/koroba-chat/deploy/update.sh          # branche main
 sudo bash /opt/koroba-chat/deploy/update.sh dev      # ou une autre branche
 ```
-Sauvegarde la base, récupère le code, reconstruit et redémarre. La base et le `.env` ne sont jamais touchés.
+Sauvegarde la base, récupère le code, **se relance avec la version à jour du script**, reconstruit, met à jour les outils
+(`koroba-backup`, `koroba-admin`) et la config Caddy (après validation), puis redémarre. La base et le `.env` ne sont jamais touchés.
+Les migrations de la base s'appliquent au démarrage du service.
 
 ## 4. Configuration
 
@@ -55,7 +60,8 @@ Fichier `/opt/koroba-chat/backend/.env` (puis `sudo systemctl restart koroba-cha
 | Variable | Rôle |
 |---|---|
 | `JWT_SECRET` | Secret des tokens (généré à l'installation). **Ne le change pas** sans accepter que tout le monde soit déconnecté. |
-| `ALLOW_REGISTRATION=false` | Ferme les inscriptions (utile une fois que tes amis ont leur compte) |
+| `ALLOW_REGISTRATION=false` | Ferme les inscriptions, y compris la création de compte par Google (utile une fois que tes amis ont leur compte) |
+| `GOOGLE_CLIENT_ID` | Active la connexion Google ([GOOGLE.md](GOOGLE.md)) |
 | `LOGIN_RATE_MAX`, `REGISTER_RATE_MAX`, `API_RATE_MAX` | Limites anti-abus par IP |
 | `CORS_ORIGIN` | Inutile tant que tout passe par le même domaine |
 
@@ -94,9 +100,15 @@ et ouvre-le avec [DB Browser for SQLite](https://sqlitebrowser.org) ou l'extensi
   gunzip -c /var/backups/koroba-chat/database-XXXX.db.gz | sudo -u koroba tee /var/lib/koroba-chat/database.db > /dev/null
   sudo systemctl start koroba-chat
   ```
-- Pense à copier de temps en temps ces sauvegardes **hors du serveur** (si l'instance est supprimée, elles partent avec).
+- La base contient tout : comptes, messages, **photos de profil** et clés des notifications. Une restauration remet tout en place.
+- Pense à copier de temps en temps ces sauvegardes **hors du serveur** (si l'instance est supprimée, elles partent avec) :
+  `scp ubuntu@IP:/var/backups/koroba-chat/database-XXXX.db.gz .`
 
-## 7. Dépannage
+## 7. Administration
+
+`sudo koroba-admin list` et `sudo koroba-admin reset-password <pseudo>` (mot de passe oublié) : voir [ADMIN.md](ADMIN.md).
+
+## 8. Dépannage
 
 | Besoin | Commande |
 |---|---|
@@ -109,10 +121,12 @@ et ouvre-le avec [DB Browser for SQLite](https://sqlitebrowser.org) ou l'extensi
 | Port 80/443 déjà utilisé | `sudo ss -ltnp 'sport = :80'` pour voir par qui |
 | « JWT_SECRET manquant » | `backend/.env` absent ou vide |
 
-## 8. Ce qui est en place côté sécurité
+## 9. Ce qui est en place côté sécurité
 
 - Backend non exposé directement (127.0.0.1), HTTPS automatique avec un domaine, en-têtes de sécurité (helmet + Caddy)
 - CORS fermé par défaut (même origine), corps de requête limité
 - Anti brute-force : 10 connexions échouées / 15 min / IP ; 10 inscriptions / h / IP ; 300 requêtes / min / IP ; 20 messages / 10 s par connexion
 - Service exécuté par un utilisateur dédié, sans shell, avec écriture limitée au dossier de la base
 - Mots de passe hashés (bcrypt), accès aux conversations réservé aux membres
+- Sessions révocables : changer de mot de passe ou le faire réinitialiser déconnecte tous les appareils
+- Photos de profil : JPEG vérifié (signature) et servi uniquement aux utilisateurs connectés ; connexion Google : jeton vérifié côté serveur, email vérifié exigé
