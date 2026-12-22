@@ -5,6 +5,7 @@ const { avatarV } = require('./avatars')
 const SELECT_CONVERSATIONS = `
   SELECT c.id, c.name, c.is_group, c.created_by, c.created_at,
          cm.is_admin, cm.last_read_message_id, cm.muted,
+         CASE WHEN c.avatar IS NULL THEN NULL ELSE c.avatar_v END AS avatar_v,
          (SELECT group_concat(user_id) FROM conversation_members WHERE conversation_id = c.id) AS member_ids,
          (SELECT COUNT(*) FROM messages m
             WHERE m.conversation_id = c.id AND m.id > cm.last_read_message_id
@@ -29,6 +30,7 @@ const shape = (row) => ({
   is_admin: !!row.is_admin,
   last_read_message_id: row.last_read_message_id,
   muted: !!row.muted,
+  avatar_v: row.is_group ? row.avatar_v : null, // photo du groupe (les discussions privées montrent la photo de l'autre personne)
   unread_count: row.unread_count,
   // Discussion privée : l'autre personne (le nom de la conversation est alors son pseudo)
   other_user: row.ou_id ? { id: row.ou_id, username: row.ou_username, last_seen: row.ou_last_seen, avatar_v: row.ou_avatar_v } : null,

@@ -59,7 +59,8 @@ export default function Sidebar() {
           return (
             <button key={conv.id} className={`conv-item ${conv.id === activeId ? 'active' : ''} ${unread ? 'unread' : ''}`}
                     onClick={() => setActiveId(conv.id)}>
-              <Avatar name={convTitle(conv)} userId={conv.other_user?.id} version={conv.other_user?.avatar_v} size={46}
+              <Avatar name={convTitle(conv)} userId={conv.other_user?.id} convId={conv.is_group ? conv.id : undefined}
+                      version={conv.is_group ? conv.avatar_v : conv.other_user?.avatar_v} size={46}
                       online={conv.other_user ? presence.online.has(conv.other_user.id) : undefined} />
               <span className="conv-main">
                 <span className="conv-top">

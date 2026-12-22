@@ -82,7 +82,8 @@ export default function Chat() {
         </button>
         <button className="chat-title-btn" onClick={() => active.is_group && setShowInfo(true)} disabled={!active.is_group}
                 aria-label={active.is_group ? 'Infos du groupe' : undefined}>
-          <Avatar name={convTitle(active)} userId={other?.id} version={other?.avatar_v} size={38} online={other ? presence.online.has(other.id) : undefined} />
+          <Avatar name={convTitle(active)} userId={other?.id} convId={active.is_group ? active.id : undefined}
+                  version={active.is_group ? active.avatar_v : other?.avatar_v} size={38} online={other ? presence.online.has(other.id) : undefined} />
           <div className="chat-title">
             <h2>{convTitle(active)}</h2>
             {(typing || subtitle) && <span className={`chat-sub ${typing ? 'typing' : ''}`}>{typing || subtitle}</span>}

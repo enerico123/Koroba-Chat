@@ -5,6 +5,7 @@ const { isMember } = require('../services/membership')
 const { convRoom, userRoom, connectMember, disconnectMember } = require('../services/rooms')
 const { createSystemMessage } = require('../services/messages')
 const { parseId, cleanConvName } = require('../services/validate')
+const { MAX_BYTES, isJpeg } = require('../services/avatars')
 const { listConversations, getConversationFor, markRead, deleteConversation } = require('../services/conversations')
 
 // Si une demande simultanée vient de créer la même discussion privée, ses membres ne sont peut-être pas
@@ -190,6 +191,68 @@ router.patch('/:id', async (req, res) => {
       await announce(req.app.get('io'), conversationId, req.user.id, `${actor.username} a renommé le groupe en « ${name} »`)
     }
     res.json(await getConversationFor(conversationId, req.user.id))
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ error: 'Erreur serveur' })
+  }
+})
+
+// Charge mon rôle dans un groupe ; répond directement (et renvoie null) si ce n'est pas un groupe dont je suis admin
+const adminOfGroup = async (req, res, conversationId) => {
+  const me = await get(
+    `SELECT cm.is_admin, c.is_group FROM conversation_members cm JOIN conversations c ON c.id = cm.conversation_id
+     WHERE cm.conversation_id = ? AND cm.user_id = ?`,
+    [conversationId, req.user.id]
+  )
+  if (!me) { res.status(404).json({ error: 'Conversation introuvable' }); return null }
+  if (!me.is_group) { res.status(400).json({ error: "Une discussion privée n'a pas de photo de groupe" }); return null }
+  if (!me.is_admin) { res.status(403).json({ error: 'Réservé aux admins du groupe' }); return null }
+  return me
+}
+
+// PUT /conversations/:id/avatar — corps = image JPEG (le client la recadre et la réduit) ; admins du groupe
+router.put('/:id/avatar', express.raw({ type: 'image/jpeg', limit: MAX_BYTES }), async (req, res) => {
+  const conversationId = parseId(req.params.id)
+  if (!conversationId) return res.status(400).json({ error: 'Conversation invalide' })
+  try {
+    if (!(await adminOfGroup(req, res, conversationId))) return
+    if (!isJpeg(req.body)) return res.status(400).json({ error: 'Image JPEG invalide ou trop lourde (100 Ko max)' })
+    await run('UPDATE conversations SET avatar = ?, avatar_v = avatar_v + 1 WHERE id = ?', [req.body, conversationId])
+    const actor = await get('SELECT username FROM users WHERE id = ?', [req.user.id])
+    await announce(req.app.get('io'), conversationId, req.user.id, `${actor.username} a changé la photo du groupe`)
+    res.json(await getConversationFor(conversationId, req.user.id))
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ error: 'Erreur serveur' })
+  }
+})
+
+// DELETE /conversations/:id/avatar — retirer la photo du groupe (admins)
+router.delete('/:id/avatar', async (req, res) => {
+  const conversationId = parseId(req.params.id)
+  if (!conversationId) return res.status(400).json({ error: 'Conversation invalide' })
+  try {
+    if (!(await adminOfGroup(req, res, conversationId))) return
+    await run('UPDATE conversations SET avatar = NULL, avatar_v = avatar_v + 1 WHERE id = ?', [conversationId])
+    const actor = await get('SELECT username FROM users WHERE id = ?', [req.user.id])
+    await announce(req.app.get('io'), conversationId, req.user.id, `${actor.username} a retiré la photo du groupe`)
+    res.json(await getConversationFor(conversationId, req.user.id))
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ error: 'Erreur serveur' })
+  }
+})
+
+// GET /conversations/:id/avatar — l'image, réservée aux membres (l'URL porte ?v=… pour le cache)
+router.get('/:id/avatar', async (req, res) => {
+  const conversationId = parseId(req.params.id)
+  if (!conversationId) return res.status(400).json({ error: 'Conversation invalide' })
+  try {
+    if (!(await isMember(conversationId, req.user.id))) return res.status(404).json({ error: 'Conversation introuvable' })
+    const row = await get('SELECT avatar FROM conversations WHERE id = ?', [conversationId])
+    if (!row?.avatar) return res.status(404).json({ error: 'Pas de photo' })
+    res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=31536000, immutable', 'Content-Security-Policy': "default-src 'none'" })
+    res.send(row.avatar)
   } catch (err) {
     console.error(err)
     res.status(500).json({ error: 'Erreur serveur' })

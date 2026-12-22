@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
-import { LogOut, ShieldCheck, ShieldOff, UserMinus, UserPlus } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Camera, LogOut, ShieldCheck, ShieldOff, Trash2, UserMinus, UserPlus } from 'lucide-react'
+import { photoToAvatar } from '../lib/image'
 import { useApp } from '../state/AppContext'
 import { formatLastSeen } from '../lib/format'
 import { useNow } from '../hooks/useNow'
@@ -19,6 +20,8 @@ export default function GroupInfoModal({ conversation, onClose }) {
   const [confirm, setConfirm] = useState(null) // { kind, member }
   const [showAdd, setShowAdd] = useState(false)
   const isAdmin = conversation.is_admin
+  const photoInput = useRef(null)
+  const [photoBusy, setPhotoBusy] = useState(false)
 
   useEffect(() => {
     api.get(`/conversations/${conversation.id}/members`)
@@ -29,6 +32,26 @@ export default function GroupInfoModal({ conversation, onClose }) {
   const act = async (fn) => {
     setError(null)
     try { await fn() } catch (err) { setError(err.message) }
+  }
+
+  // Photo du groupe (admins) : recadrée en carré et réduite avant l'envoi ; la liste se met à jour via conversation_updated
+  const choosePhoto = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setPhotoBusy(true)
+    setError(null)
+    try {
+      await api.put(`/conversations/${conversation.id}/avatar`, await photoToAvatar(file), { raw: 'image/jpeg' })
+      await reload()
+    } catch (err) { setError(err.message) }
+    setPhotoBusy(false)
+  }
+  const removePhoto = async () => {
+    setPhotoBusy(true)
+    setError(null)
+    try { await api.delete(`/conversations/${conversation.id}/avatar`); await reload() } catch (err) { setError(err.message) }
+    setPhotoBusy(false)
   }
 
   const rename = (e) => {
@@ -44,6 +67,22 @@ export default function GroupInfoModal({ conversation, onClose }) {
 
   return (
     <Modal title="Infos du groupe" onClose={onClose} width={460}>
+      <div className="group-photo">
+        <Avatar name={conversation.name || 'Groupe'} convId={conversation.id} version={conversation.avatar_v} size={96} />
+        {isAdmin && (
+          <>
+            <input ref={photoInput} type="file" accept="image/*" hidden onChange={choosePhoto} />
+            <div className="group-photo-actions">
+              <button className="btn" onClick={() => photoInput.current.click()} disabled={photoBusy}>
+                <Camera size={16} /> {conversation.avatar_v ? 'Changer la photo' : 'Ajouter une photo'}
+              </button>
+              {conversation.avatar_v && (
+                <button className="btn btn-danger" onClick={removePhoto} disabled={photoBusy}><Trash2 size={16} /> Retirer</button>
+              )}
+            </div>
+          </>
+        )}
+      </div>
       {isAdmin ? (
         <form className="modal-row" onSubmit={rename}>
           <input value={name} maxLength={100} onChange={(e) => setName(e.target.value)} aria-label="Nom du groupe" />
