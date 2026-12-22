@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Bell, LogOut, Search, SquarePen } from 'lucide-react'
+import { Bell, BellOff, LogOut, Search, SquarePen } from 'lucide-react'
 import { useApp } from '../state/AppContext'
 import { formatListTime } from '../lib/format'
 import { previewText } from '../lib/preview'
@@ -64,11 +64,12 @@ export default function Sidebar() {
               <span className="conv-main">
                 <span className="conv-top">
                   <span className="conv-name">{convTitle(conv)}</span>
+                  {conv.muted && <BellOff size={13} className="conv-muted" aria-label="Notifications coupées" />}
                   <span className="conv-time">{formatListTime(conv.last_message?.created_at || conv.created_at)}</span>
                 </span>
                 <span className="conv-bottom">
                   <span className={`conv-preview ${typing ? 'typing' : ''}`}>{typing || previewText(conv, me.id)}</span>
-                  {unread && <span className="badge">{conv.unread_count > 99 ? '99+' : conv.unread_count}</span>}
+                  {unread && <span className={`badge ${conv.muted ? 'muted-badge' : ''}`}>{conv.unread_count > 99 ? '99+' : conv.unread_count}</span>}
                 </span>
               </span>
             </button>

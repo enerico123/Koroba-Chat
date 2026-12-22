@@ -4,7 +4,7 @@ const { avatarV } = require('./avatars')
 // Colonnes communes : conversation + état du user courant (non lus, dernier message)
 const SELECT_CONVERSATIONS = `
   SELECT c.id, c.name, c.is_group, c.created_by, c.created_at,
-         cm.is_admin, cm.last_read_message_id,
+         cm.is_admin, cm.last_read_message_id, cm.muted,
          (SELECT group_concat(user_id) FROM conversation_members WHERE conversation_id = c.id) AS member_ids,
          (SELECT COUNT(*) FROM messages m
             WHERE m.conversation_id = c.id AND m.id > cm.last_read_message_id
@@ -28,6 +28,7 @@ const shape = (row) => ({
   created_at: row.created_at,
   is_admin: !!row.is_admin,
   last_read_message_id: row.last_read_message_id,
+  muted: !!row.muted,
   unread_count: row.unread_count,
   // Discussion privée : l'autre personne (le nom de la conversation est alors son pseudo)
   other_user: row.ou_id ? { id: row.ou_id, username: row.ou_username, last_seen: row.ou_last_seen, avatar_v: row.ou_avatar_v } : null,
