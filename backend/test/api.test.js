@@ -1045,3 +1045,52 @@ test('sourdine : par personne et par discussion, plus de notification push', asy
   await pause(300)
   assert.deepEqual(pushedTo().map(p => p.user_id).sort(), [b.userId, c.userId].sort())
 })
+
+test('photo de groupe : admins seulement, JPEG validé, visible des membres uniquement', async () => {
+  const a = await register('gav_a')
+  const b = await register('gav_b')
+  const out = await register('gav_out')
+  const group = (await call('POST', '/conversations', { token: a.token, body: { name: 'photos de groupe', members: [b.userId] } })).data
+  const dm = (await call('POST', '/conversations', { token: a.token, body: { is_group: false, members: [b.userId] } })).data
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(300, 9), Buffer.from([0xff, 0xd9])])
+  const put = (token, id, body, type = 'image/jpeg') =>
+    fetch(BASE + `/conversations/${id}/avatar`, { method: 'PUT', headers: { Authorization: `Bearer ${token}`, 'Content-Type': type }, body })
+  const getImg = (token, id) => fetch(BASE + `/conversations/${id}/avatar`, { headers: { Authorization: `Bearer ${token}` } })
+  const listed = async (token) => (await call('GET', '/conversations', { token })).data.find(x => x.id === group.id)
+
+  assert.equal((await listed(b.token)).avatar_v, null)
+  assert.equal((await getImg(b.token, group.id)).status, 404)
+
+  // Refus : membre simple, étranger, discussion privée, mauvais type / signature / taille
+  assert.equal((await put(b.token, group.id, jpeg)).status, 403)
+  assert.equal((await put(out.token, group.id, jpeg)).status, 404)
+  assert.equal((await put(a.token, dm.id, jpeg)).status, 400)
+  assert.equal((await put(a.token, group.id, jpeg, 'image/png')).status, 400)
+  assert.equal((await put(a.token, group.id, Buffer.from('<script>alert(1)</script>'))).status, 400)
+  assert.equal((await put(a.token, group.id, Buffer.concat([jpeg, Buffer.alloc(120 * 1024)]))).status, 413)
+
+  // L'admin change la photo : message système + rafraîchissement chez les membres
+  const sb = await connect(b.token)
+  const updated = waitFor(sb, 'conversation_updated')
+  const ok = await put(a.token, group.id, jpeg)
+  assert.equal(ok.status, 200)
+  assert.equal((await ok.json()).avatar_v, 1)
+  await updated
+  assert.equal((await listed(b.token)).avatar_v, 1)
+  const history = (await call('GET', `/messages/${group.id}`, { token: b.token })).data.messages
+  assert.ok(history.some(m => m.type === 'system' && /a changé la photo du groupe/.test(m.content)))
+
+  // L'image : membres seulement
+  const img = await getImg(b.token, group.id)
+  assert.equal(img.status, 200)
+  assert.equal(img.headers.get('content-type'), 'image/jpeg')
+  assert.deepEqual(Buffer.from(await img.arrayBuffer()), jpeg)
+  assert.equal((await getImg(out.token, group.id)).status, 404)
+  assert.equal((await fetch(BASE + `/conversations/${group.id}/avatar`)).status, 401)
+
+  // Retrait : admin seulement
+  assert.equal((await call('DELETE', `/conversations/${group.id}/avatar`, { token: b.token })).status, 403)
+  assert.equal((await call('DELETE', `/conversations/${group.id}/avatar`, { token: a.token })).status, 200)
+  assert.equal((await listed(b.token)).avatar_v, null)
+  assert.equal((await getImg(b.token, group.id)).status, 404)
+})
