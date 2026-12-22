@@ -52,9 +52,9 @@ const authenticate = async (credential) => {
   try {
     const email = payload.email.toLowerCase()
     // 1. Déjà connu par son identifiant Google ; 2. sinon compte existant avec le même email (vérifié par Google) → on le relie
-    let user = await get('SELECT id, username FROM users WHERE google_sub = ?', [payload.sub])
+    let user = await get('SELECT id, username, token_version FROM users WHERE google_sub = ?', [payload.sub])
     if (!user) {
-      user = await get('SELECT id, username, google_sub FROM users WHERE LOWER(email) = ?', [email])
+      user = await get('SELECT id, username, google_sub, token_version FROM users WHERE LOWER(email) = ?', [email])
       if (user && user.google_sub && user.google_sub !== payload.sub) {
         return { status: 403, body: { error: 'Cet email est déjà relié à un autre compte Google' } }
       }
@@ -71,19 +71,19 @@ const authenticate = async (credential) => {
         const username = await freeUsername(payload)
         try {
           const r = await run(
-            'INSERT INTO users (username, email, password, google_sub) VALUES (?, ?, ?, ?)',
+            'INSERT INTO users (username, email, password, google_sub, password_set) VALUES (?, ?, ?, ?, 0)',
             [username, email, unusable, payload.sub]
           )
-          user = { id: r.lastID, username }
+          user = { id: r.lastID, username, token_version: 0 }
         } catch (err) {
           if (err.code !== 'SQLITE_CONSTRAINT') throw err // pseudo pris entre-temps : on réessaie
-          user = await get('SELECT id, username FROM users WHERE google_sub = ?', [payload.sub])
+          user = await get('SELECT id, username, token_version FROM users WHERE google_sub = ?', [payload.sub])
         }
       }
       if (!user) return { status: 500, body: { error: 'Erreur création compte' } }
     }
 
-    const token = generateToken({ id: user.id, username: user.username })
+    const token = generateToken(user)
     return { status: 200, body: { token, userId: user.id, username: user.username } }
   } catch (err) {
     console.error('Erreur connexion Google :', err.message)

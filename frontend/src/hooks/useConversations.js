@@ -95,7 +95,9 @@ export const useConversations = (api, socket, meId) => {
     socket.on('connect', reload) // après une coupure, on a pu rater des événements
     socket.on('new_message', onNewMessage)
     socket.on('conversation_read', onConversationRead)
+    socket.on('profile_updated', onUpdated) // quelqu'un a changé de pseudo : les titres suivent
     return () => {
+      socket.off('profile_updated', onUpdated)
       socket.off('added_to_conversation', reload)
       socket.off('message_updated', onMessageUpdated)
       socket.off('message_deleted', onMessageDeleted)

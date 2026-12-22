@@ -145,12 +145,20 @@ export const useMessages = (conversationId) => {
       loadLatest()
     }
 
+    // Changement de pseudo : les messages déjà affichés prennent le nouveau nom
+    const onProfile = ({ userId, username }) => setMessages(prev => prev.map(m => {
+      if (m.sender_id === userId) return { ...m, username }
+      if (m.reply_to?.sender_id === userId) return { ...m, reply_to: { ...m.reply_to, username } }
+      return m
+    }))
+    socket.on('profile_updated', onProfile)
     socket.on('new_message', onNewMessage)
     socket.on('message_updated', onUpdated)
     socket.on('message_deleted', onDeleted)
     socket.on('reaction_updated', onReaction)
     socket.on('connect', onReconnect)
     return () => {
+      socket.off('profile_updated', onProfile)
       socket.off('new_message', onNewMessage)
       socket.off('message_updated', onUpdated)
       socket.off('message_deleted', onDeleted)
