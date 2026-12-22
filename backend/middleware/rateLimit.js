@@ -31,6 +31,12 @@ const googleLimiter = rateLimit({
   skipSuccessfulRequests: true
 })
 
+// Changement de mot de passe : seuls les ÉCHECS comptent (10 / 15 min / IP)
+const passwordLimiter = rateLimit({
+  ...options(15 * 60 * 1000, num(process.env.PASSWORD_RATE_MAX, 10), 'Trop de tentatives, réessaie dans 15 minutes'),
+  skipSuccessfulRequests: true
+})
+
 // Inscription : 10 comptes / heure / IP
 const registerLimiter = rateLimit(
   options(60 * 60 * 1000, num(process.env.REGISTER_RATE_MAX, 10), 'Trop d\'inscriptions depuis cette adresse, réessaie plus tard')
@@ -48,4 +54,4 @@ const createSocketLimiter = (max = 20, windowMs = 10 * 1000) => {
   }
 }
 
-module.exports = { apiLimiter, loginLimiter, googleLimiter, registerLimiter, createSocketLimiter }
+module.exports = { apiLimiter, loginLimiter, googleLimiter, passwordLimiter, registerLimiter, createSocketLimiter }

@@ -7,11 +7,24 @@ import { photoToAvatar } from '../lib/image'
 import './ProfileModal.css'
 
 export default function ProfileModal({ onClose }) {
-  const { api, me, setMe, avatarVersions, setAvatarVersion } = useApp()
+  const { api, me, setMe, avatarVersions, setAvatarVersion, refreshToken } = useApp()
   const input = useRef(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const version = avatarVersions[me.id] !== undefined ? avatarVersions[me.id] : me.avatar_v
+
+  // Pseudo
+  const [username, setUsername] = useState(me.username || '')
+  const [nameMsg, setNameMsg] = useState(null) // { ok, text }
+  const [nameBusy, setNameBusy] = useState(false)
+
+  // Mot de passe
+  const [current, setCurrent] = useState('')
+  const [next, setNext] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [pwMsg, setPwMsg] = useState(null)
+  const [pwBusy, setPwBusy] = useState(false)
+  const needsCurrent = me.password_set !== 0 // un compte créé via Google peut choisir un mot de passe sans l'ancien
 
   const choose = async (e) => {
     const file = e.target.files?.[0]
@@ -43,11 +56,45 @@ export default function ProfileModal({ onClose }) {
     setBusy(false)
   }
 
+  const saveName = async (e) => {
+    e.preventDefault()
+    const value = username.trim()
+    if (!value || value === me.username) return
+    setNameBusy(true)
+    setNameMsg(null)
+    try {
+      await api.put(`/users/${me.id}`, { username: value })
+      setMe((m) => ({ ...m, username: value }))
+      setNameMsg({ ok: true, text: 'Pseudo modifié ✅' })
+    } catch (err) {
+      setNameMsg({ ok: false, text: err.message })
+    }
+    setNameBusy(false)
+  }
+
+  const savePassword = async (e) => {
+    e.preventDefault()
+    setPwMsg(null)
+    if (next !== confirm) return setPwMsg({ ok: false, text: 'Les deux mots de passe sont différents' })
+    setPwBusy(true)
+    try {
+      const { token } = await api.post('/users/me/password', { currentPassword: current, newPassword: next })
+      setCurrent(''); setNext(''); setConfirm('')
+      setMe((m) => ({ ...m, password_set: 1 }))
+      setPwMsg({ ok: true, text: 'Mot de passe modifié. Tes autres appareils ont été déconnectés.' })
+      refreshToken?.(token) // cet appareil reste connecté avec le nouveau jeton
+    } catch (err) {
+      setPwMsg({ ok: false, text: err.message })
+    }
+    setPwBusy(false)
+  }
+
   return (
-    <Modal title="Mon profil" onClose={onClose} width={380}>
+    <Modal title="Mon profil" onClose={onClose} width={400}>
       <div className="profile-top">
         <Avatar name={me.username || '?'} userId={me.id} version={version} size={112} />
         <strong>{me.username}</strong>
+        {me.email && <span className="muted small">{me.email}</span>}
       </div>
       <input ref={input} type="file" accept="image/*" hidden onChange={choose} />
       <div className="profile-actions">
@@ -58,8 +105,33 @@ export default function ProfileModal({ onClose }) {
           <button className="btn btn-danger" onClick={remove} disabled={busy}><Trash2 size={16} /> Retirer</button>
         )}
       </div>
-      <p className="muted small profile-note">La photo est recadrée en carré et réduite avant l'envoi.</p>
       {error && <p className="error-text">{error}</p>}
+
+      <form className="profile-section" onSubmit={saveName}>
+        <h4>Pseudo</h4>
+        <div className="modal-row">
+          <input value={username} maxLength={30} autoComplete="off" autoCapitalize="off" spellCheck={false}
+                 onChange={(e) => { setUsername(e.target.value); setNameMsg(null) }} aria-label="Pseudo" />
+          <button className="btn" disabled={nameBusy || username.trim().length < 2 || username.trim() === me.username}>Enregistrer</button>
+        </div>
+        {nameMsg && <p className={nameMsg.ok ? 'ok-text' : 'error-text'}>{nameMsg.text}</p>}
+      </form>
+
+      <form className="profile-section" onSubmit={savePassword}>
+        <h4>Mot de passe</h4>
+        {!needsCurrent && <p className="muted small">Ton compte est lié à Google. Tu peux aussi choisir un mot de passe pour te connecter sans Google.</p>}
+        {needsCurrent && (
+          <input type="password" placeholder="Mot de passe actuel" autoComplete="current-password" value={current}
+                 onChange={(e) => { setCurrent(e.target.value); setPwMsg(null) }} required />
+        )}
+        <input type="password" placeholder="Nouveau mot de passe (6 caractères min.)" autoComplete="new-password" value={next}
+               onChange={(e) => { setNext(e.target.value); setPwMsg(null) }} required minLength={6} />
+        <input type="password" placeholder="Répète le nouveau mot de passe" autoComplete="new-password" value={confirm}
+               onChange={(e) => { setConfirm(e.target.value); setPwMsg(null) }} required minLength={6} />
+        <button className="btn" disabled={pwBusy}>Changer le mot de passe</button>
+        {pwMsg && <p className={pwMsg.ok ? 'ok-text' : 'error-text'}>{pwMsg.text}</p>}
+        <p className="muted small">Tous tes autres appareils seront déconnectés.</p>
+      </form>
     </Modal>
   )
 }

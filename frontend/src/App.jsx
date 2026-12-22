@@ -36,6 +36,15 @@ function App() {
     setSession({ token, userId: Number(userId) })
   }
 
+  // Nouveau jeton (après un changement de mot de passe) : on le garde sans se déconnecter
+  const refreshToken = useCallback((token) => {
+    setSession((s) => {
+      if (!s) return s
+      saveSession(token, s.userId)
+      return { ...s, token }
+    })
+  }, [])
+
   const logout = useCallback(() => {
     clearSession()
     setSession(null)
@@ -49,7 +58,7 @@ function App() {
   }
 
   return (
-    <AppProvider session={session} onLogout={logout}>
+    <AppProvider session={session} onLogout={logout} onToken={refreshToken}>
       <Shell />
     </AppProvider>
   )

@@ -1,4 +1,4 @@
-const { verifyToken } = require('./auth/jwt')
+const { identify } = require('./auth/identity')
 const { isMember, getConversationIds } = require('./services/membership')
 const { createMessage } = require('./services/messages')
 const { convRoom, userRoom } = require('./services/rooms')
@@ -37,10 +37,10 @@ const initSocket = (server, { corsOrigins = [] } = {}) => {
   run('UPDATE users SET is_online = 0').catch(() => {})
 
   // Partie 2 : Middleware auth : vérification avant la connexion permanente
-  io.use((socket, next) => {
+  io.use(async (socket, next) => {
     const token = socket.handshake.auth?.token
     try {
-      socket.user = verifyToken(token)
+      socket.user = await identify(token)
       next()
     } catch (err) {
       next(new Error('Token invalide'))

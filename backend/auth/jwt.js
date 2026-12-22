@@ -11,7 +11,7 @@ if (!SECRET_KEY) {
 // Générer un token
 const generateToken = (user) => {
   return jwt.sign(
-    { id: user.id, username: user.username },
+    { id: user.id, username: user.username, tv: user.token_version || 0 },
     SECRET_KEY,
     { expiresIn: '24h' }
   )

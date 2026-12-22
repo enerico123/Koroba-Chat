@@ -17,7 +17,7 @@ export const useApp = () => {
 }
 
 // Fournit à toute l'app : client API, socket, utilisateur courant et conversations.
-export function AppProvider({ session, onLogout, children }) {
+export function AppProvider({ session, onLogout, onToken, children }) {
   const api = useMemo(
     () => createApi({ getToken: () => session.token, onUnauthorized: onLogout }),
     [session.token, onLogout]
@@ -40,8 +40,10 @@ export function AppProvider({ session, onLogout, children }) {
   useEffect(() => {
     if (!socket) return
     const onAvatar = ({ userId, v }) => setAvatarVersion(userId, v)
+    const onProfile = ({ userId, username }) => setMe((m) => (m.id === userId ? { ...m, username } : m))
     socket.on('avatar_updated', onAvatar)
-    return () => socket.off('avatar_updated', onAvatar)
+    socket.on('profile_updated', onProfile)
+    return () => { socket.off('avatar_updated', onAvatar); socket.off('profile_updated', onProfile) }
   }, [socket, setAvatarVersion])
   const typing = useTyping(socket)
   const pageActive = usePageActive()
@@ -74,8 +76,8 @@ export function AppProvider({ session, onLogout, children }) {
   }, [api, session.userId])
 
   const value = useMemo(
-    () => ({ api, socket, connected, me, setMe, onLogout: logout, avatarVersions, setAvatarVersion, presence, focusTarget, openMessage, clearFocusTarget, ...typing, ...conversationsState }),
-    [api, socket, connected, me, logout, avatarVersions, setAvatarVersion, presence, focusTarget, openMessage, clearFocusTarget, typing, conversationsState]
+    () => ({ api, socket, connected, me, setMe, onLogout: logout, refreshToken: onToken, avatarVersions, setAvatarVersion, presence, focusTarget, openMessage, clearFocusTarget, ...typing, ...conversationsState }),
+    [api, socket, connected, me, logout, onToken, avatarVersions, setAvatarVersion, presence, focusTarget, openMessage, clearFocusTarget, typing, conversationsState]
   )
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>

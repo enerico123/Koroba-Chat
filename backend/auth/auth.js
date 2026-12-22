@@ -59,7 +59,7 @@ const login = (req, res) => {
   }
 
   // 1. Chercher le user en DB
-  db.get('SELECT id, username, password FROM users WHERE LOWER(email) = LOWER(?)', [email.trim()], async (err, user) => {
+  db.get('SELECT id, username, password, token_version FROM users WHERE LOWER(email) = LOWER(?)', [email.trim()], async (err, user) => {
     if (err) return res.status(500).json({ error: 'Erreur serveur' })
 
     // Même message si l'email n'existe pas ou si le mot de passe est faux :
@@ -68,7 +68,7 @@ const login = (req, res) => {
     if (!match) return res.status(400).json({ error: 'Email ou mot de passe incorrect' })
 
     // 2. Générer le token
-    const token = generateToken({ id: user.id, username: user.username })
+    const token = generateToken(user)
     res.status(200).json({ token, userId: user.id, username: user.username })
   })
 }

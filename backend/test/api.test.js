@@ -862,3 +862,60 @@ test('recherche de pseudos : 3 lettres minimum, partielle, sans moi, jokers litt
   assert.equal((await call('GET', '/users/search?q=blo')).status, 401)
   assert.equal(Object.keys((await find('blo')).data[0]).sort().join(), 'avatar_v,id,username')
 })
+
+test('profil : pseudo, mot de passe, sessions révoquées', async () => {
+  const a = await register('prof_a')
+  const b = await register('prof_b')
+  const conv = (await call('POST', '/conversations', { token: a.token, body: { name: 'profils', members: [b.userId] } })).data
+  const sb = await connect(b.token)
+
+  // Pseudo : validé, unique (sans tenir compte de la casse), diffusé aux membres de mes conversations
+  assert.equal((await call('PUT', `/users/${b.userId}`, { token: a.token, body: { username: 'hack' } })).status, 403)
+  assert.equal((await call('PUT', `/users/${a.userId}`, { token: a.token, body: { username: 'x' } })).status, 400)
+  assert.equal((await call('PUT', `/users/${a.userId}`, { token: a.token, body: { username: 'PROF_B' } })).status, 409)
+  const evt = waitFor(sb, 'profile_updated')
+  assert.equal((await call('PUT', `/users/${a.userId}`, { token: a.token, body: { username: 'Prof_Alice' } })).status, 200)
+  assert.deepEqual(await evt, { userId: a.userId, username: 'Prof_Alice' })
+  assert.equal((await call('GET', `/users/${a.userId}`, { token: b.token })).data.username, 'Prof_Alice')
+  // Un message envoyé après le changement porte le nouveau pseudo (le jeton, lui, garde l'ancien : la base fait foi)
+  const msg = await call('POST', '/messages', { token: a.token, body: { conversationId: conv.id, content: 'salut' } })
+  assert.equal(msg.data.username, 'Prof_Alice')
+  // Je peux changer la casse de MON pseudo
+  assert.equal((await call('PUT', `/users/${a.userId}`, { token: a.token, body: { username: 'prof_alice' } })).status, 200)
+
+  // Mot de passe : actuel obligatoire, nouveau valide
+  const pw = (token, body) => call('POST', '/users/me/password', { token, body })
+  assert.equal((await pw(a.token, { currentPassword: 'faux-mdp', newPassword: 'nouveau123' })).status, 400)
+  assert.equal((await pw(a.token, { newPassword: 'nouveau123' })).status, 400)
+  assert.equal((await pw(a.token, { currentPassword: 'secret123', newPassword: '123' })).status, 400)
+  assert.equal((await pw('nope', { currentPassword: 'secret123', newPassword: 'nouveau123' })).status, 401)
+
+  // Deux appareils connectés ; je change le mot de passe depuis le premier
+  const phone = await connect(a.token)
+  const laptop = await connect(a.token)
+  const gone = new Promise((resolve) => laptop.once('disconnect', resolve))
+  const changed = await pw(a.token, { currentPassword: 'secret123', newPassword: 'nouveau123' })
+  assert.equal(changed.status, 200)
+  await gone // l'autre appareil est coupé
+  assert.equal(laptop.connected, false)
+
+  // L'ancien jeton ne sert plus (API et socket), le nouveau fonctionne
+  assert.equal((await call('GET', '/conversations', { token: a.token })).status, 401)
+  assert.equal((await call('GET', '/conversations', { token: changed.data.token })).status, 200)
+  await assert.rejects(connect(a.token), /Token invalide/)
+  const fresh = await connect(changed.data.token)
+  assert.equal(fresh.connected, true)
+  assert.ok(phone) // (la socket du téléphone appelant est remplacée côté client par la nouvelle)
+
+  // Compte créé via Google : choisit un mot de passe sans l'ancien (le jeton de session le prouve)
+  const g = await call('POST', '/auth/google', { body: { credential: 'fake:' + JSON.stringify({ aud: 'test-client-id.apps.googleusercontent.com', sub: 'g-prof', email: 'prof.g@gmail.com', email_verified: true, name: 'Prof Gee' }) } })
+  assert.equal(g.status, 200)
+  const me = (await call('GET', `/users/${g.data.userId}`, { token: g.data.token })).data
+  assert.equal(me.password_set, 0)
+  assert.equal(me.google_linked, 1)
+  const chosen = await pw(g.data.token, { newPassword: 'choisi-123' })
+  assert.equal(chosen.status, 200)
+  assert.equal((await call('GET', `/users/${g.data.userId}`, { token: chosen.data.token })).data.password_set, 1)
+  // À partir de là, l'ancien mot de passe est exigé comme pour tout le monde
+  assert.equal((await pw(chosen.data.token, { newPassword: 'encore-123' })).status, 400)
+})

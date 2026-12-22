@@ -1,7 +1,13 @@
 const express = require('express')
 const router = express.Router()
 const db = require('../database')
-const { run } = require('../services/db')
+const { run, get } = require('../services/db')
+const { hashPassword, comparePassword } = require('../auth/hash')
+const { generateToken } = require('../auth/jwt')
+const { isValidPassword } = require('../services/validate')
+const { passwordLimiter } = require('../middleware/rateLimit')
+const { userRoom, convRoom } = require('../services/rooms')
+const { getConversationIds } = require('../services/membership')
 const { parseId, cleanUsername } = require('../services/validate')
 const { MAX_BYTES, avatarV, isJpeg, setAvatar, getAvatar, announceAvatar } = require('../services/avatars')
 
@@ -12,6 +18,32 @@ router.put('/me/avatar', express.raw({ type: 'image/jpeg', limit: MAX_BYTES }), 
     const v = await setAvatar(req.user.id, req.body)
     announceAvatar(req.app.get('io'), req.user.id, v).catch(() => {})
     res.json({ avatar_v: v })
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ error: 'Erreur serveur' })
+  }
+})
+
+// POST /users/me/password { currentPassword, newPassword } — change MON mot de passe.
+// Tous mes autres appareils sont déconnectés (token_version) ; la réponse contient le nouveau jeton de CET appareil.
+// Un compte créé via Google n'a pas de mot de passe utilisable : il peut en choisir un sans l'ancien.
+router.post('/me/password', passwordLimiter, async (req, res) => {
+  const { currentPassword, newPassword } = req.body || {}
+  if (!isValidPassword(newPassword)) return res.status(400).json({ error: 'Nouveau mot de passe trop court (6 caractères minimum)' })
+  try {
+    const user = await get('SELECT id, username, password, password_set, token_version FROM users WHERE id = ?', [req.user.id])
+    if (user.password_set) {
+      const ok = typeof currentPassword === 'string' && await comparePassword(currentPassword, user.password)
+      if (!ok) return res.status(400).json({ error: 'Mot de passe actuel incorrect' })
+    }
+    const tv = user.token_version + 1
+    await run('UPDATE users SET password = ?, password_set = 1, token_version = ? WHERE id = ?', [await hashPassword(newPassword), tv, user.id])
+    // Les autres appareils ne doivent plus recevoir de notifications ; celui-ci se réabonne tout seul
+    await run('DELETE FROM push_subscriptions WHERE user_id = ?', [user.id])
+    const io = req.app.get('io')
+    const sockets = await io.in(userRoom(user.id)).fetchSockets()
+    sockets.filter(s => s.user.tv !== tv).forEach(s => s.disconnect(true))
+    res.json({ token: generateToken({ id: user.id, username: user.username, token_version: tv }) })
   } catch (err) {
     console.error(err)
     res.status(500).json({ error: 'Erreur serveur' })
@@ -107,7 +139,7 @@ router.get('/:id', (req, res) => {
 
   const isSelf = id === req.user.id
   const columns = isSelf
-    ? 'id, username, email, created_at, is_online, ' + avatarV('users') + ' AS avatar_v'
+    ? 'id, username, email, created_at, is_online, password_set, (google_sub IS NOT NULL) AS google_linked, ' + avatarV('users') + ' AS avatar_v'
     : 'id, username, created_at, is_online, ' + avatarV('users') + ' AS avatar_v'
 
   db.get(`SELECT ${columns} FROM users WHERE id = ?`, [id], (err, user) => {
@@ -117,8 +149,8 @@ router.get('/:id', (req, res) => {
   })
 })
 
-// PUT /users/:id — modifier SON profil
-router.put('/:id', (req, res) => {
+// PUT /users/:id { username } — changer MON pseudo (les autres le voient aussitôt)
+router.put('/:id', async (req, res) => {
   const id = parseId(req.params.id)
   if (!id) return res.status(400).json({ error: 'Id invalide' })
   if (id !== req.user.id) return res.status(403).json({ error: 'Tu ne peux modifier que ton propre profil' })
@@ -126,20 +158,24 @@ router.put('/:id', (req, res) => {
   const username = cleanUsername(req.body?.username)
   if (!username) return res.status(400).json({ error: "Nom d'utilisateur invalide (2 à 30 caractères)" })
 
-  // Pseudo déjà pris par quelqu'un d'autre ?
-  db.get(
-    'SELECT id FROM users WHERE LOWER(username) = LOWER(?) AND id != ?',
-    [username, id],
-    (err, existing) => {
-      if (err) return res.status(500).json({ error: 'Erreur serveur' })
-      if (existing) return res.status(409).json({ error: "Nom d'utilisateur déjà pris" })
-
-      db.run('UPDATE users SET username = ? WHERE id = ?', [username, id], function (err) {
-        if (err) return res.status(500).json({ error: 'Erreur serveur' })
-        res.json({ message: 'Profil mis à jour ✅', username })
-      })
+  try {
+    // Pseudo déjà pris par quelqu'un d'autre ? (changer seulement la casse de SON pseudo reste permis)
+    const taken = await get('SELECT id FROM users WHERE LOWER(username) = LOWER(?) AND id != ?', [username, id])
+    if (taken) return res.status(409).json({ error: "Nom d'utilisateur déjà pris" })
+    try {
+      await run('UPDATE users SET username = ? WHERE id = ?', [username, id])
+    } catch (err) {
+      if (err.code === 'SQLITE_CONSTRAINT') return res.status(409).json({ error: "Nom d'utilisateur déjà pris" })
+      throw err
     }
-  )
+    const io = req.app.get('io')
+    const rooms = (await getConversationIds(id)).map(convRoom)
+    io.to([userRoom(id), ...rooms]).emit('profile_updated', { userId: id, username })
+    res.json({ message: 'Profil mis à jour ✅', username })
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ error: 'Erreur serveur' })
+  }
 })
 
 module.exports = router
