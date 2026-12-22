@@ -3,6 +3,7 @@ import { MessageCircle } from 'lucide-react'
 import { getAuthConfig } from '../lib/authConfig'
 import { createApi } from '../api/client'
 import GoogleButton from './GoogleButton'
+import LegalLinks from './LegalLinks'
 import './Auth.css'
 
 const publicApi = createApi() // pas de token : on n'est pas encore connecté
@@ -106,6 +107,7 @@ export default function AuthForm({ mode, onSuccess, onSwitch, initialError = nul
         <button type="button" className="btn btn-ghost" onClick={onSwitch}>
           {isRegister ? 'Déjà un compte ? Se connecter' : "Pas de compte ? S'inscrire"}
         </button>
+        <LegalLinks />
       </form>
     </div>
   )

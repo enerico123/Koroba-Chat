@@ -64,7 +64,7 @@ before(async () => {
     cwd: path.join(__dirname, '..'),
     env: {
       ...process.env, PORT, DB_PATH: path.join(tmpDir, 'test.db'), JWT_SECRET: 'test-secret',
-      PUSH_LOG_FILE: path.join(tmpDir, 'push.log'), SESSION_CHECK_MS: '400', GOOGLE_CLIENT_ID: 'test-client-id.apps.googleusercontent.com', LOGIN_RATE_MAX: '5', MAIL_LOG_FILE: path.join(tmpDir, 'mail.log'), APP_URL: 'https://koroba.test', FORGOT_RATE_MAX: '100', PASSWORD_RATE_MAX: '1000', ATTACHMENTS_MAX_MB: '1',  REGISTER_RATE_MAX: '1000', API_RATE_MAX: '100000'
+      PUSH_LOG_FILE: path.join(tmpDir, 'push.log'), SESSION_CHECK_MS: '400', GOOGLE_CLIENT_ID: 'test-client-id.apps.googleusercontent.com', LOGIN_RATE_MAX: '5', SUPPORT_EMAIL: 'contact@koroba.test', MAIL_LOG_FILE: path.join(tmpDir, 'mail.log'), APP_URL: 'https://koroba.test', FORGOT_RATE_MAX: '100', PASSWORD_RATE_MAX: '1000', ATTACHMENTS_MAX_MB: '1',  REGISTER_RATE_MAX: '1000', API_RATE_MAX: '100000'
     }
   })
   await new Promise((resolve, reject) => {
@@ -1378,4 +1378,15 @@ test('blocage et signalement : messages privés coupés, notifications coupées,
   const mine = rows.filter(r => r.message_id === spoken.message.id)
   assert.equal(mine.length, 1)
   assert.deepEqual([mine[0].reporter_id, mine[0].reported_user_id, mine[0].message_content, mine[0].reason, mine[0].details], [c.userId, b.userId, 'message de b', 'harcelement', 'insultes'])
+})
+
+test('pages publiques : confidentialité et support, lisibles sans compte', async () => {
+  for (const [path_, title] of [['/legal/confidentialite', 'Politique de confidentialité'], ['/legal/support', 'Aide et support']]) {
+    const res = await fetch(BASE + path_)
+    assert.equal(res.status, 200)
+    assert.match(res.headers.get('content-type'), /text\/html/)
+    const html = await res.text()
+    assert.ok(html.includes(title))
+    assert.ok(html.includes('contact@koroba.test')) // SUPPORT_EMAIL
+  }
 })

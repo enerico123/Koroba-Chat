@@ -5,6 +5,7 @@ import Avatar from './Avatar'
 import { useApp } from '../state/AppContext'
 import { photoToAvatar } from '../lib/image'
 import ThemeSwitch from './ThemeSwitch'
+import LegalLinks from './LegalLinks'
 import './ProfileModal.css'
 
 export default function ProfileModal({ onClose }) {
@@ -197,6 +198,7 @@ export default function ProfileModal({ onClose }) {
             <button type="button" className="btn btn-ghost" onClick={() => { setDelOpen(false); setDelValue(''); setDelError(null) }}>Annuler</button>
           </form>
         )}
+        <LegalLinks />
       </section>
     </Modal>
   )
