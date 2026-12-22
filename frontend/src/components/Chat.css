@@ -12,3 +12,6 @@
 .chat-title-btn { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; text-align: left; border-radius: var(--radius-sm); padding: 2px; }
 .chat-title-btn:not(:disabled):hover { background: var(--surface-2); }
 .chat-title-btn:disabled { opacity: 1; cursor: default; }
+
+/* Bouton retour : seulement sur mobile (voir styles/mobile.css) */
+.chat-header .chat-back { display: none; }

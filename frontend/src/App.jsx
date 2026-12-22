@@ -2,11 +2,24 @@ import { useCallback, useState } from 'react'
 import AuthForm from './components/AuthForm'
 import Sidebar from './components/Sidebar'
 import Chat from './components/Chat'
-import { AppProvider } from './state/AppContext'
+import { AppProvider, useApp } from './state/AppContext'
+import { useViewportHeight } from './hooks/useViewportHeight'
 import { clearSession, readSession, saveSession } from './lib/session'
 import './App.css'
 
+// Écran principal : sur mobile on montre soit la liste, soit la discussion (classe has-chat)
+function Shell() {
+  const { activeId } = useApp()
+  return (
+    <div className={`app-layout ${activeId ? 'has-chat' : ''}`}>
+      <Sidebar />
+      <Chat />
+    </div>
+  )
+}
+
 function App() {
+  useViewportHeight()
   const [session, setSession] = useState(readSession)
   const [mode, setMode] = useState('login')
 
@@ -29,10 +42,7 @@ function App() {
 
   return (
     <AppProvider session={session} onLogout={logout}>
-      <div className="app-layout">
-        <Sidebar />
-        <Chat />
-      </div>
+      <Shell />
     </AppProvider>
   )
 }

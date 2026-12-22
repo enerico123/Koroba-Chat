@@ -27,6 +27,25 @@ chmod -R a+rX "$APP_DIR/frontend/dist"
 install -m 644 "$APP_DIR/deploy/koroba-chat.service" /etc/systemd/system/koroba-chat.service
 install -m 755 "$APP_DIR/deploy/backup.sh" /usr/local/bin/koroba-backup
 systemctl daemon-reload
+
+# Met à jour le Caddyfile s'il a été généré par install.sh (même adresse de site), après validation
+if [ -f /etc/caddy/Caddyfile ] && grep -q "managed by koroba-chat" /etc/caddy/Caddyfile; then
+  SITE="$(awk 'NR==2 {print $1}' /etc/caddy/Caddyfile)"
+  if [ -n "$SITE" ]; then
+    NEW_CADDY="$(mktemp)"
+    sed "s|__SITE__|$SITE|" "$APP_DIR/deploy/Caddyfile.template" > "$NEW_CADDY"
+    if ! cmp -s "$NEW_CADDY" /etc/caddy/Caddyfile; then
+      if caddy validate --config "$NEW_CADDY" --adapter caddyfile >/dev/null 2>&1; then
+        install -m 644 "$NEW_CADDY" /etc/caddy/Caddyfile
+        systemctl reload caddy && echo "==> Caddyfile mis à jour"
+      else
+        echo "!! Nouveau Caddyfile invalide : l'ancien est conservé" >&2
+      fi
+    fi
+    rm -f "$NEW_CADDY"
+  fi
+fi
+
 systemctl restart koroba-chat
 
 sleep 2

@@ -1,0 +1,88 @@
+/* Adaptation téléphone / tablette. Chargé en dernier : ces règles priment sur celles des composants. */
+
+html, body { overscroll-behavior: none; }
+button, a, input, textarea, [role="button"] { -webkit-tap-highlight-color: transparent; }
+button { touch-action: manipulation; }
+
+/* ───── Écran tactile (quelle que soit la largeur) ───── */
+@media (hover: none) and (pointer: coarse) {
+  /* Pas de survol : les boutons d'action se font par appui long (feuille d'actions) */
+  .msg-actions { display: none; }
+  .msg-bubble { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .msg-bubble .msg-text { -webkit-user-select: none; user-select: none; }
+
+  /* Zones tactiles confortables (44 px, recommandation Apple / Google) */
+  .icon-btn { width: 44px; height: 44px; }
+  .send-btn { width: 46px; height: 46px; }
+  .conv-item { padding: 11px 12px; }
+  .btn { min-height: 44px; }
+  .emoji-grid button { padding: 7px 0; }
+  .reaction { padding: 4px 10px; }
+  .composer-emoji { height: 46px; }
+
+  /* 16 px minimum dans les champs : sinon iOS zoome la page au focus */
+  input, textarea { font-size: 16px; }
+}
+
+/* ───── Largeur téléphone (≤ 768 px) : un seul écran à la fois ───── */
+@media (max-width: 768px) {
+  body { position: fixed; inset: 0; width: 100%; }
+
+  .app-layout {
+    grid-template-columns: 1fr;
+    height: var(--app-height, 100dvh);
+    padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right);
+  }
+  /* Liste OU discussion */
+  .app-layout.has-chat > .sidebar { display: none; }
+  .app-layout:not(.has-chat) > .chat,
+  .app-layout:not(.has-chat) > .chat-empty { display: none; }
+  .app-layout > .sidebar { border-right: none; }
+  .app-layout.has-chat > .chat { animation: chat-in 0.2s ease-out; }
+
+  .sidebar-header { padding: calc(12px + env(safe-area-inset-top)) 14px 10px; }
+  .sidebar-search { margin-bottom: 8px; }
+  .conv-list { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+
+  .chat-header .chat-back { display: inline-flex; margin-left: -8px; }
+  .chat-header { padding: calc(8px + env(safe-area-inset-top)) 8px 8px 12px; gap: 6px; }
+  .chat-header h2 { font-size: 17px; }
+
+  .message-list { padding: 10px 10px; }
+  .msg-col { max-width: 86%; }
+  .msg-quote span { max-width: 62vw; }
+  .jump-btn { right: 12px; bottom: 10px; }
+
+  .composer-wrap { padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); }
+
+  /* Fenêtres : feuilles ancrées en bas de l'écran */
+  .modal-overlay { align-items: flex-end; padding: 0; }
+  .modal {
+    max-width: none !important; max-height: 92dvh; border-radius: 20px 20px 0 0; border-bottom: none;
+    padding-bottom: env(safe-area-inset-bottom); animation: sheet-up 0.2s ease-out;
+  }
+
+  /* Recherche en plein écran */
+  .search-panel { width: 100%; border-left: none; padding-top: env(safe-area-inset-top); }
+
+  /* Sélecteur d'emojis : bandeau en bas de l'écran */
+  .composer-picker, .reaction-full {
+    position: fixed; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); top: auto; width: auto; max-width: none; margin: 0;
+  }
+  .emoji-grid { height: 260px; }
+
+  .auth-page { padding: 16px; align-items: flex-start; padding-top: max(16px, 8vh); }
+}
+
+/* Petits écrans en paysage : on gagne de la hauteur */
+@media (max-height: 480px) and (orientation: landscape) {
+  .chat-header { padding-top: 4px; padding-bottom: 4px; }
+  .emoji-grid { height: 150px; }
+}
+
+@keyframes chat-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes sheet-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

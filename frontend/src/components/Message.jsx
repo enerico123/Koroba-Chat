@@ -1,8 +1,11 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Copy, CornerUpLeft, MoreHorizontal, Pencil, SmilePlus, Trash2 } from 'lucide-react'
 import { formatHour, parseServerDate } from '../lib/format'
 import MessageMenu from './MessageMenu'
 import ReactionPicker from './ReactionPicker'
+import MessageSheet from './MessageSheet'
+import { useIsTouch } from '../hooks/useMediaQuery'
+import { useLongPress } from '../hooks/useLongPress'
 import './Message.css'
 
 const URL_RE = /(https?:\/\/[^\s<]+)/g
@@ -18,6 +21,10 @@ const renderText = (text) =>
 export default function Message({ message, mine, meId, showSender, canDelete, onReply, onEdit, onDelete, onJump, onReact }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const touch = useIsTouch()
+  const openSheet = useCallback(() => setSheetOpen(true), [])
+  const press = useLongPress(openSheet, { enabled: touch && !message.is_deleted && message.type !== 'system' })
   const date = parseServerDate(message.created_at)
 
   if (message.type === 'system') {
@@ -63,7 +70,7 @@ export default function Message({ message, mine, meId, showSender, canDelete, on
         {showSender && <span className="msg-sender">{message.username}</span>}
         <div className="msg-line">
           {mine && actions}
-          <div className={`msg-bubble ${deleted ? 'deleted' : ''}`}
+          <div className={`msg-bubble ${deleted ? 'deleted' : ''}`} {...press}
                title={date ? date.toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' }) : undefined}>
             {quote && !deleted && (
               <button className="msg-quote" onClick={() => onJump(quote.id)}>
@@ -94,6 +101,10 @@ export default function Message({ message, mine, meId, showSender, canDelete, on
           </div>
         )}
       </div>
+      {sheetOpen && (
+        <MessageSheet message={message} meId={meId} items={items} onReact={(emoji) => onReact(message, emoji)}
+                      onClose={() => setSheetOpen(false)} />
+      )}
     </div>
   )
 }
