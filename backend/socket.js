@@ -5,6 +5,7 @@ const { convRoom, userRoom } = require('./services/rooms')
 const { parseId } = require('./services/validate')
 const { createSocketLimiter } = require('./middleware/rateLimit')
 const presence = require('./services/presence')
+const { notifyNewMessage } = require('./services/notify')
 const { run, get, all } = require('./services/db')
 
 // Répond au client si il a fourni un callback d'acquittement
@@ -108,6 +109,7 @@ const initSocket = (server, { corsOrigins = [] } = {}) => {
         })
         // Diffusé à tous les membres connectés de la conv
         io.to(convRoom(message.conversationId)).emit('new_message', message)
+        notifyNewMessage(io, message)
         reply(ack, { ok: true, message })
       } catch (err) {
         if (!err.status) console.error('Erreur send_message:', err)
@@ -130,6 +132,9 @@ const initSocket = (server, { corsOrigins = [] } = {}) => {
         isTyping: data?.isTyping !== false
       })
     })
+
+    // L'appli dit si elle est visible : une appli en arrière-plan reçoit des notifications push
+    socket.on('visibility', (visible) => { socket.data.visible = visible === true })
 
     // Partie 6 : Déconnexion
     socket.on('disconnect', async () => {

@@ -1,17 +1,19 @@
 import { useState } from 'react'
-import { LogOut, Search, SquarePen } from 'lucide-react'
+import { Bell, LogOut, Search, SquarePen } from 'lucide-react'
 import { useApp } from '../state/AppContext'
 import { formatListTime } from '../lib/format'
 import { previewText } from '../lib/preview'
 import { typingLabel } from '../hooks/useTyping'
 import Avatar from './Avatar'
 import NewChatModal from './NewChatModal'
+import NotificationsModal from './NotificationsModal'
 import { convTitle } from '../lib/conversation'
 import './Sidebar.css'
 
 export default function Sidebar() {
   const { me, conversations, activeId, setActiveId, onLogout, loaded, typingNames, presence } = useApp()
   const [showNew, setShowNew] = useState(false)
+  const [showNotifs, setShowNotifs] = useState(false)
   const [filter, setFilter] = useState('')
 
   const shown = filter.trim()
@@ -25,6 +27,9 @@ export default function Sidebar() {
         <span className="sidebar-username">{me.username}</span>
         <button className="icon-btn" onClick={() => setShowNew(true)} aria-label="Nouvelle discussion" title="Nouvelle discussion">
           <SquarePen size={18} />
+        </button>
+        <button className="icon-btn" onClick={() => setShowNotifs(true)} aria-label="Notifications" title="Notifications">
+          <Bell size={18} />
         </button>
         <button className="icon-btn" onClick={onLogout} aria-label="Se déconnecter" title="Se déconnecter">
           <LogOut size={18} />
@@ -64,6 +69,7 @@ export default function Sidebar() {
         })}
       </div>
       {showNew && <NewChatModal onClose={() => setShowNew(false)} />}
+      {showNotifs && <NotificationsModal onClose={() => setShowNotifs(false)} />}
     </aside>
   )
 }

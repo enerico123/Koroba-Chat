@@ -4,6 +4,9 @@ import { useSocket } from '../hooks/useSocket'
 import { useConversations } from '../hooks/useConversations'
 import { usePresence } from '../hooks/usePresence'
 import { useTyping } from '../hooks/useTyping'
+import { useAlerts } from '../hooks/useAlerts'
+import { usePageActive } from '../hooks/usePageActive'
+import { detachPush, refreshPush } from '../lib/push'
 
 const AppContext = createContext(null)
 
@@ -32,6 +35,28 @@ export function AppProvider({ session, onLogout, children }) {
   }, [setActiveId])
   const clearFocusTarget = useCallback(() => setFocusTarget(null), [])
   const typing = useTyping(socket)
+  const pageActive = usePageActive()
+  useAlerts({ socket, conversations: conversationsState.conversations, activeId: conversationsState.activeId, meId: session.userId, pageActive })
+
+  // Déconnexion voulue : cet appareil arrête de recevoir les notifications de ce compte
+  const logout = useCallback(async () => {
+    await detachPush(api)
+    onLogout()
+  }, [api, onLogout])
+
+  // Notification touchée : ouvre la conversation (appli déjà ouverte : message du service worker ; sinon : ?c=ID)
+  useEffect(() => {
+    refreshPush(api)
+    const open = (id) => { if (Number.isInteger(id) && id > 0) setActiveId(id) }
+    const params = new URLSearchParams(window.location.search)
+    if (params.has('c')) {
+      open(Number(params.get('c')))
+      window.history.replaceState(null, '', window.location.pathname)
+    }
+    const onMessage = (e) => { if (e.data?.type === 'open-conversation') open(Number(e.data.conversationId)) }
+    navigator.serviceWorker?.addEventListener('message', onMessage)
+    return () => navigator.serviceWorker?.removeEventListener('message', onMessage)
+  }, [api, setActiveId])
 
   useEffect(() => {
     api.get(`/users/${session.userId}`)
@@ -40,8 +65,8 @@ export function AppProvider({ session, onLogout, children }) {
   }, [api, session.userId])
 
   const value = useMemo(
-    () => ({ api, socket, connected, me, setMe, onLogout, presence, focusTarget, openMessage, clearFocusTarget, ...typing, ...conversationsState }),
-    [api, socket, connected, me, onLogout, presence, focusTarget, openMessage, clearFocusTarget, typing, conversationsState]
+    () => ({ api, socket, connected, me, setMe, onLogout: logout, presence, focusTarget, openMessage, clearFocusTarget, ...typing, ...conversationsState }),
+    [api, socket, connected, me, logout, presence, focusTarget, openMessage, clearFocusTarget, typing, conversationsState]
   )
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>

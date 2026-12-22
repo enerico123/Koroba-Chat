@@ -10,6 +10,7 @@ const conversationsRoutes = require('./routes/conversations')
 const membersRoutes = require('./routes/members')
 const searchRoutes = require('./routes/search')
 const messagesRoutes = require('./routes/messages')
+const pushRoutes = require('./routes/push')
 const http = require('http')
 const initSocket = require('./socket')
 const { apiLimiter, loginLimiter, registerLimiter } = require('./middleware/rateLimit')
@@ -57,6 +58,8 @@ app.use('/conversations/:id/members', authMiddleware, membersRoutes)
 app.use('/conversations', authMiddleware, conversationsRoutes)
 // Routes messages
 app.use('/messages', authMiddleware, messagesRoutes)
+// Routes notifications push
+app.use('/push', authMiddleware, pushRoutes)
 // Routes recherche
 app.use('/search', authMiddleware, searchRoutes)
 
