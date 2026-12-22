@@ -116,7 +116,7 @@ export default function ProfileModal({ onClose }) {
       <form className="profile-section" onSubmit={saveName}>
         <h4>Pseudo</h4>
         <div className="modal-row">
-          <input value={username} maxLength={30} autoComplete="off" autoCapitalize="off" spellCheck={false}
+          <input value={username} maxLength={15} autoComplete="off" autoCapitalize="off" spellCheck={false}
                  onChange={(e) => { setUsername(e.target.value); setNameMsg(null) }} aria-label="Pseudo" />
           <button className="btn" disabled={nameBusy || username.trim().length < 2 || username.trim() === me.username}>Enregistrer</button>
         </div>

@@ -10,7 +10,7 @@ const register = (req, res) => {
   const email = cleanEmail(req.body?.email)
   const password = req.body?.password
 
-  if (!username) return res.status(400).json({ error: "Nom d'utilisateur invalide (2 à 30 caractères)" })
+  if (!username) return res.status(400).json({ error: "Nom d'utilisateur invalide (2 à 15 caractères)" })
   if (!email) return res.status(400).json({ error: 'Email invalide' })
   if (!isValidPassword(password)) return res.status(400).json({ error: 'Mot de passe trop court (6 caractères minimum)' })
 

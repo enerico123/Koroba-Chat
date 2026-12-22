@@ -1,1 +1,2 @@
-.app-layout { display: grid; grid-template-columns: 340px 1fr; height: 100dvh; }
+.app-layout { display: grid; grid-template-columns: 340px minmax(0, 1fr); height: 100dvh; }
+.app-layout > * { min-width: 0; }

@@ -1,6 +1,6 @@
 /* Adaptation téléphone / tablette. Chargé en dernier : ces règles priment sur celles des composants. */
 
-html, body { overscroll-behavior: none; }
+html, body { overscroll-behavior: none; touch-action: manipulation; } /* pas de zoom au double appui */
 button, a, input, textarea, [role="button"] { -webkit-tap-highlight-color: transparent; }
 button { touch-action: manipulation; }
 
@@ -33,7 +33,7 @@ button { touch-action: manipulation; }
   body { position: fixed; inset: 0; width: 100%; }
 
   .app-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr); /* minmax(0,…) : un long texte ne doit jamais élargir la colonne */
     height: var(--app-height, 100dvh);
     padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right);
   }

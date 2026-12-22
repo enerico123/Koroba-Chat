@@ -156,7 +156,7 @@ router.put('/:id', async (req, res) => {
   if (id !== req.user.id) return res.status(403).json({ error: 'Tu ne peux modifier que ton propre profil' })
 
   const username = cleanUsername(req.body?.username)
-  if (!username) return res.status(400).json({ error: "Nom d'utilisateur invalide (2 à 30 caractères)" })
+  if (!username) return res.status(400).json({ error: "Nom d'utilisateur invalide (2 à 15 caractères)" })
 
   try {
     // Pseudo déjà pris par quelqu'un d'autre ? (changer seulement la casse de SON pseudo reste permis)
