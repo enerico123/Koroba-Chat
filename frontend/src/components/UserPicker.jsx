@@ -1,35 +1,45 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, Search } from 'lucide-react'
 import { useApp } from '../state/AppContext'
 import Avatar from './Avatar'
 import './UserPicker.css'
 
-// Choisir des personnes : ses contacts (gens avec qui on partage déjà une conversation)
-// ou n'importe qui via son pseudo EXACT (on ne liste pas tous les utilisateurs du serveur).
+const MIN_LETTERS = 3
+
+// Choisir des personnes : ses contacts (gens avec qui on partage déjà une conversation),
+// ou n'importe qui en tapant au moins 3 lettres de son pseudo (les suggestions s'affichent au fur et à mesure).
 export default function UserPicker({ onPick, excludeIds = [], selectedIds = [] }) {
   const { api } = useApp()
   const [contacts, setContacts] = useState([])
-  const [pseudo, setPseudo] = useState('')
-  const [found, setFound] = useState(null)
-  const [searched, setSearched] = useState(false)
+  const [query, setQuery] = useState('')
+  const [results, setResults] = useState([])
+  const [searched, setSearched] = useState(false) // true quand `results` correspond bien à la saisie
   const [error, setError] = useState(null)
+  const seq = useRef(0)
 
   useEffect(() => {
     api.get('/users/contacts').then((rows) => Array.isArray(rows) && setContacts(rows)).catch(() => {})
   }, [api])
 
-  const search = async (e) => {
-    e.preventDefault()
-    if (!pseudo.trim()) return
+  // Recherche automatique 250 ms après la dernière frappe ; une réponse tardive d'une ancienne saisie est ignorée
+  useEffect(() => {
+    const q = query.trim()
+    setSearched(false)
     setError(null)
-    try {
-      const data = await api.get(`/users?search=${encodeURIComponent(pseudo.trim())}`)
-      setFound(data && data.id ? data : null)
-      setSearched(true)
-    } catch (err) {
-      setError(err.message)
-    }
-  }
+    if (q.length < MIN_LETTERS) { setResults([]); return }
+    const id = ++seq.current
+    const timer = setTimeout(async () => {
+      try {
+        const rows = await api.get(`/users/search?q=${encodeURIComponent(q)}`)
+        if (id !== seq.current) return
+        setResults(Array.isArray(rows) ? rows : [])
+        setSearched(true)
+      } catch (err) {
+        if (id === seq.current) setError(err.message)
+      }
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [api, query])
 
   const excluded = new Set(excludeIds)
   const selected = new Set(selectedIds)
@@ -42,22 +52,26 @@ export default function UserPicker({ onPick, excludeIds = [], selectedIds = [] }
     </button>
   )
 
+  const typing = query.trim().length > 0
+  const suggestions = results.filter(u => !excluded.has(u.id))
   const list = contacts.filter(c => !excluded.has(c.id))
-  const foundVisible = found && !excluded.has(found.id) && !list.some(c => c.id === found.id)
 
   return (
     <div className="picker">
-      <form className="modal-row" onSubmit={search}>
-        <input placeholder="Pseudo exact…" value={pseudo} autoComplete="off"
-               onChange={(e) => { setPseudo(e.target.value); setSearched(false); setFound(null); setError(null) }} />
-        <button className="btn" disabled={!pseudo.trim()} aria-label="Chercher"><Search size={16} /></button>
-      </form>
+      <div className="picker-search">
+        <Search size={16} />
+        <input placeholder="Chercher un pseudo (3 lettres min.)" value={query} autoComplete="off" autoCapitalize="off"
+               autoCorrect="off" spellCheck={false} enterKeyHint="search" onChange={(e) => setQuery(e.target.value)}
+               onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()} />
+      </div>
       {error && <p className="error-text">{error}</p>}
-      {searched && !found && <p className="muted">Aucun utilisateur avec ce pseudo.</p>}
-      {searched && found && excluded.has(found.id) && <p className="muted">{found.username} est déjà dans cette conversation.</p>}
-      {foundVisible && <div className="picker-list">{row(found)}</div>}
+      {typing && query.trim().length < MIN_LETTERS && <p className="muted picker-hint">Tape au moins {MIN_LETTERS} lettres.</p>}
+      {searched && suggestions.length === 0 && (
+        <p className="muted picker-hint">{results.length > 0 ? 'Déjà dans cette conversation.' : 'Aucun utilisateur trouvé.'}</p>
+      )}
+      {suggestions.length > 0 && <div className="picker-list">{suggestions.map(row)}</div>}
 
-      {list.length > 0 && (
+      {!typing && list.length > 0 && (
         <>
           <p className="picker-title muted">Tes contacts</p>
           <div className="picker-list">{list.map(row)}</div>

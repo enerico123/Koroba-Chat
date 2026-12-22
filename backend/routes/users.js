@@ -63,6 +63,26 @@ router.get('/', (req, res) => {
   )
 })
 
+// GET /users/search?q=blo — suggestions : pseudos qui CONTIENNENT les lettres tapées (3 minimum, 8 résultats, jamais moi).
+// Ceux qui commencent par les lettres tapées passent en premier.
+const MIN_SEARCH = 3
+const likeEscape = (s) => s.replace(/[\\%_]/g, (c) => '\\' + c)
+router.get('/search', (req, res) => {
+  const q = typeof req.query.q === 'string' ? req.query.q.trim() : ''
+  if (q.length < MIN_SEARCH || q.length > 30) return res.json([])
+  const esc = likeEscape(q)
+  db.all(
+    `SELECT u.id, u.username, ${avatarV('u')} AS avatar_v FROM users u
+     WHERE u.id != ? AND u.username LIKE ? ESCAPE '\\'
+     ORDER BY (u.username LIKE ? ESCAPE '\\') DESC, LOWER(u.username) LIMIT 8`,
+    [req.user.id, '%' + esc + '%', esc + '%'],
+    (err, rows) => {
+      if (err) return res.status(500).json({ error: 'Erreur serveur' })
+      res.json(rows)
+    }
+  )
+})
+
 // GET /users/contacts — les gens avec qui je partage au moins une conversation
 router.get('/contacts', (req, res) => {
   db.all(

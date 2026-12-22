@@ -838,3 +838,27 @@ test('connexion Google : jeton vérifié, création, liaison par email, refus', 
   // Le jeton de session fonctionne comme un jeton normal
   assert.equal((await call('GET', '/conversations', { token: first.data.token })).status, 200)
 })
+
+test('recherche de pseudos : 3 lettres minimum, partielle, sans moi, jokers littéraux', async () => {
+  const me = await register('zed_me')
+  await register('bloupilou')
+  await register('bloupilou1')
+  await register('xblo_x')
+  await register('zed_100')
+  const find = (q) => call('GET', '/users/search?q=' + encodeURIComponent(q), { token: me.token })
+
+  // Trop court : rien (on ne liste pas tout le monde)
+  assert.deepEqual((await find('b')).data, [])
+  assert.deepEqual((await find('bl')).data, [])
+  // 3 lettres : les pseudos qui commencent par blo d'abord, puis ceux qui le contiennent
+  assert.deepEqual((await find('BLO')).data.map(u => u.username), ['bloupilou', 'bloupilou1', 'xblo_x'])
+  assert.deepEqual((await find('upil')).data.map(u => u.username), ['bloupilou', 'bloupilou1'])
+  // Jamais moi ; les jokers SQL sont littéraux
+  assert.deepEqual((await find('zed')).data.map(u => u.username), ['zed_100'])
+  assert.deepEqual((await find('%%%')).data, [])
+  assert.deepEqual((await find('b_o')).data, [])
+  assert.deepEqual((await find('o_x')).data.map(u => u.username), ['xblo_x'])
+  // Connexion obligatoire, et jamais d'email dans la réponse
+  assert.equal((await call('GET', '/users/search?q=blo')).status, 401)
+  assert.equal(Object.keys((await find('blo')).data[0]).sort().join(), 'avatar_v,id,username')
+})
