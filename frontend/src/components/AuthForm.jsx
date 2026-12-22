@@ -84,7 +84,7 @@ export default function AuthForm({ mode, onSuccess, onSwitch, initialError = nul
         <p className="muted">{isRegister ? 'Crée ton compte' : 'Content de te revoir'}</p>
 
         {isRegister && (
-          <input placeholder="Pseudo" autoComplete="username" value={username} maxLength={30}
+          <input placeholder="Pseudo" autoComplete="username" value={username} maxLength={15}
                  onChange={(e) => setUsername(e.target.value)} required />
         )}
         <input type="email" placeholder="Email" autoComplete={isRegister ? 'email' : 'username'} value={email}

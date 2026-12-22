@@ -19,12 +19,12 @@ const config = (req, res) => {
 
 // Pseudo libre construit à partir du nom Google (ou du début de l'email) : "Enrico", "Enrico2", "Enrico3"…
 const freeUsername = async (payload) => {
-  const base = cleanUsername((payload.name || '').slice(0, 30))
-    || cleanUsername((payload.email || '').split('@')[0].slice(0, 30))
+  const base = cleanUsername((payload.name || '').trim().slice(0, 15))
+    || cleanUsername((payload.email || '').split('@')[0].trim().slice(0, 15))
     || 'membre'
   for (let i = 1; i < 1000; i++) {
     const suffix = i === 1 ? '' : String(i)
-    const candidate = base.slice(0, 30 - suffix.length) + suffix
+    const candidate = base.slice(0, 15 - suffix.length) + suffix
     if (!(await get('SELECT id FROM users WHERE LOWER(username) = LOWER(?)', [candidate]))) return candidate
   }
   return `membre${crypto.randomInt(1e6)}`

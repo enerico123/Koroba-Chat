@@ -9,10 +9,12 @@ const parseId = (value) => {
   return Number.isInteger(n) && n > 0 ? n : null
 }
 
+// 15 caractères : assez pour un pseudo, et ça tient dans les listes sur un petit écran (les comptes plus anciens gardent le leur)
+const MAX_USERNAME = 15
 const cleanUsername = (value) => {
   if (typeof value !== 'string') return null
   const v = value.trim()
-  return v.length >= 2 && v.length <= 30 ? v : null
+  return v.length >= 2 && v.length <= MAX_USERNAME ? v : null
 }
 
 const cleanEmail = (value) => {

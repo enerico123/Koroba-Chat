@@ -37,7 +37,7 @@ const layout = (title, intro, buttonLabel, link, outro) => ({
 
 const sendVerification = async (user) => {
   const token = await createToken(user, 'verify', `+${VERIFY_HOURS} hours`)
-  const link = `${mailer.appUrl()}/#verify=${token}`
+  const link = `${mailer.appUrl()}/?verify=${token}`
   const body = layout(
     'Confirme ton adresse email',
     `Salut ${user.username}, confirme ton adresse email pour sécuriser ton compte Koroba-Chat.`,
@@ -49,7 +49,7 @@ const sendVerification = async (user) => {
 
 const sendReset = async (user) => {
   const token = await createToken(user, 'reset', `+${RESET_MINUTES} minutes`)
-  const link = `${mailer.appUrl()}/#reset=${token}`
+  const link = `${mailer.appUrl()}/?reset=${token}`
   const body = layout(
     'Réinitialise ton mot de passe',
     `Salut ${user.username}, tu as demandé à changer ton mot de passe Koroba-Chat.`,

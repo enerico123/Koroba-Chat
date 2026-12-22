@@ -1172,7 +1172,7 @@ test('emails : confirmation à l\'inscription, mot de passe oublié par lien, li
   const mailLog = path.join(tmpDir, 'mail.log')
   const mails = (to) => (fs.existsSync(mailLog) ? fs.readFileSync(mailLog, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse) : []).filter(m => m.to === to)
   const pause = (ms) => new Promise(r => setTimeout(r, ms))
-  const tokenOf = (mail, kind) => new RegExp(`/#${kind}=([A-Za-z0-9_-]+)`).exec(mail.text)[1]
+  const tokenOf = (mail, kind) => new RegExp(`/\\?${kind}=([A-Za-z0-9_-]+)`).exec(mail.text)[1]
   const me = async (u) => (await call('GET', `/users/${u.userId}`, { token: u.token })).data
 
   assert.equal((await call('GET', '/auth/config')).data.emailEnabled, true)
@@ -1208,7 +1208,7 @@ test('emails : confirmation à l\'inscription, mot de passe oublié par lien, li
   await pause(300)
   const resets = mails('mail_a@test.com').filter(m => /Mot de passe/.test(m.subject))
   assert.equal(resets.length, 1)
-  assert.match(resets[0].html, /koroba\.test\/#reset=/)
+  assert.match(resets[0].html, /koroba\.test\/\?reset=/)
 
   // Nouveau mot de passe : mot de passe trop court refusé sans brûler le lien, puis succès
   const resetToken = tokenOf(resets[0], 'reset')
@@ -1236,4 +1236,14 @@ test('emails : confirmation à l\'inscription, mot de passe oublié par lien, li
   assert.equal((await call('GET', '/conversations', { token: squatter.data.token })).status, 401) // session du squatteur coupée
   const mine = (await call('GET', `/users/${g.data.userId}`, { token: g.data.token })).data
   assert.deepEqual([mine.email_verified, mine.password_set, mine.google_linked], [1, 0, 1])
+})
+
+test('pseudo : 15 caractères maximum (inscription et changement de pseudo)', async () => {
+  const reg = (username, n) => call('POST', '/auth/register', { body: { username, email: `pseudo${n}@test.com`, password: 'secret123' } })
+  assert.equal((await reg('x'.repeat(16), 1)).status, 400)
+  const ok = await reg('y'.repeat(15), 2)
+  assert.equal(ok.status, 201)
+  const rename = (name) => call('PUT', `/users/${ok.data.userId}`, { token: ok.data.token, body: { username: name } })
+  assert.equal((await rename('z'.repeat(16))).status, 400)
+  assert.equal((await rename('z'.repeat(15))).status, 200)
 })
