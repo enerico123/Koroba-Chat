@@ -12,7 +12,7 @@ export const useLongPress = (onLongPress, { ms = 450, enabled = true } = {}) => 
   }, [])
 
   const onTouchStart = useCallback((e) => {
-    if (!enabled || e.touches.length !== 1) return
+    if (!enabled || !e.currentTarget.contains(e.target) || e.touches.length !== 1) return
     fired.current = false
     start.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }
     clear()
@@ -30,7 +30,7 @@ export const useLongPress = (onLongPress, { ms = 450, enabled = true } = {}) => 
   }, [clear])
 
   const onContextMenu = useCallback((e) => {
-    if (!enabled) return
+    if (!enabled || !e.currentTarget.contains(e.target)) return
     e.preventDefault() // pas de menu natif : on affiche le nôtre
     if (!fired.current) onLongPress()
   }, [enabled, onLongPress])

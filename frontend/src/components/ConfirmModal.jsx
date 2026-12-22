@@ -23,7 +23,7 @@ export default function ConfirmModal({ title, message, confirmLabel = 'Confirmer
     <Modal title={title} onClose={onClose} width={380}>
       <p>{message}</p>
       {error && <p className="error-text">{error}</p>}
-      <div className="modal-row" style={{ justifyContent: 'flex-end' }}>
+      <div className="modal-actions">
         <button className="btn btn-ghost" onClick={onClose} disabled={busy}>Annuler</button>
         <button className={`btn ${danger ? 'btn-danger-solid' : 'btn-primary'}`} onClick={confirm} disabled={busy}>{confirmLabel}</button>
       </div>

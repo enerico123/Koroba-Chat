@@ -1,8 +1,9 @@
-.app-notice {
-  position: fixed; top: calc(env(safe-area-inset-top) + 10px); left: 50%; transform: translateX(-50%); z-index: 400;
-  display: flex; align-items: center; gap: 8px; max-width: min(92vw, 460px); padding: 10px 16px; border-radius: 12px;
-  background: var(--surface-3); color: var(--text); border: 1px solid var(--border); box-shadow: var(--shadow);
-  font-size: 14px; line-height: 1.35; cursor: pointer;
+.app-notice, .connection-banner {
+  position: fixed; top: calc(var(--safe-top) + 12px); left: 50%; translate: -50% 0; z-index: 400; width: max-content; max-width: min(92vw, 460px);
+  display: flex; align-items: center; gap: 10px; padding: 12px 20px; border-radius: 26px; font-size: 14.5px; line-height: 1.35; animation: drop-in 0.45s var(--spring);
 }
-.app-notice.ok svg { color: var(--success); flex: none; }
-.app-notice.error svg { color: var(--danger); flex: none; }
+@keyframes drop-in { from { transform: translateY(-140%); } }
+.app-notice { cursor: pointer; }
+.app-notice svg { flex: none; }
+.app-notice.ok svg { color: var(--success); }
+.app-notice.error svg { color: var(--danger); }

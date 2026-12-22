@@ -38,7 +38,7 @@ export default function InstallBanner() {
               <span>Touche <strong>Ajouter</strong>, puis ouvre Koroba-Chat depuis sa nouvelle icône.</span></li>
           </ol>
           <p className="muted small">Les notifications ne fonctionnent que dans l'appli ouverte depuis cette icône.</p>
-          <div className="modal-row" style={{ justifyContent: 'flex-end' }}>
+          <div className="modal-actions">
             <button className="btn btn-primary" onClick={() => setGuide(false)}>Compris</button>
           </div>
         </Modal>

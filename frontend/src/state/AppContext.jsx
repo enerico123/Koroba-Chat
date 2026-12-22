@@ -53,7 +53,7 @@ export function AppProvider({ session, onLogout, onToken, children }) {
   const onDelivered = useCallback((message) => delivered.current.forEach(fn => fn(message)), [])
   const subscribeDelivered = useCallback((fn) => { delivered.current.add(fn); return () => delivered.current.delete(fn) }, [])
   const outboxState = useOutbox(socket, connected, session.userId, onDelivered)
-  const typing = useTyping(socket)
+  const typing = useTyping(socket, session.userId, blocksState.blockedIds)
   const pageActive = usePageActive()
   useAlerts({ socket, conversations: conversationsState.conversations, activeId: conversationsState.activeId, meId: session.userId, pageActive })
 

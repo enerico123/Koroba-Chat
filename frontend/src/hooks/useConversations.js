@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePageActive } from './usePageActive'
+import { slideTo } from '../lib/transition'
 
 // Liste des conversations (non lus, dernier message, tri par activité) + conversation ouverte.
 export const useConversations = (api, socket, meId) => {
   const [conversations, setConversations] = useState([])
-  const [activeId, setActiveId] = useState(null)
+  const [activeId, setActiveIdNow] = useState(null)
   const [loaded, setLoaded] = useState(false)
   const [updateTick, setUpdateTick] = useState(0) // +1 à chaque changement d'une conversation (membres, nom…)
   const pageActive = usePageActive()
@@ -16,6 +17,13 @@ export const useConversations = (api, socket, meId) => {
   activeIdRef.current = activeId
   pageActiveRef.current = pageActive
   conversationsRef.current = conversations
+
+  // Ouvrir / quitter une discussion : glissement d'écran sur téléphone (sauf si le système l'a déjà animé)
+  const setActiveId = useCallback((id, { animate = true } = {}) => {
+    const change = () => setActiveIdNow(id)
+    if (animate && !id !== !activeIdRef.current) slideTo(id ? 'push' : 'pop', change)
+    else change()
+  }, [])
 
   const reload = useCallback(async () => {
     try {
@@ -69,7 +77,7 @@ export const useConversations = (api, socket, meId) => {
     const onUpdated = () => { reload(); setUpdateTick(t => t + 1) }
     const onRemoved = ({ conversationId }) => {
       setConversations(prev => prev.filter(c => c.id !== conversationId))
-      setActiveId(current => (current === conversationId ? null : current))
+      setActiveIdNow(current => (current === conversationId ? null : current))
     }
 
     // Le dernier message a été modifié ou supprimé : l'aperçu suit
@@ -134,7 +142,7 @@ export const useConversations = (api, socket, meId) => {
     await reload()
     setActiveId(conv.id)
     return conv
-  }, [api, reload])
+  }, [api, reload, setActiveId])
 
   // Ouvre la discussion privée avec quelqu'un (la crée si elle n'existe pas encore)
   const startDirect = useCallback(async (userId) => {
@@ -142,12 +150,12 @@ export const useConversations = (api, socket, meId) => {
     await reload()
     setActiveId(conv.id)
     return conv
-  }, [api, reload])
+  }, [api, reload, setActiveId])
 
   const totalUnread = useMemo(() => conversations.reduce((sum, c) => sum + c.unread_count, 0), [conversations])
 
   return useMemo(
     () => ({ conversations, active, activeId, setActiveId, reload, setMuted, createGroup, startDirect, loaded, totalUnread, updateTick }),
-    [conversations, active, activeId, reload, setMuted, createGroup, startDirect, loaded, totalUnread, updateTick]
+    [conversations, active, activeId, setActiveId, reload, setMuted, createGroup, startDirect, loaded, totalUnread, updateTick]
   )
 }

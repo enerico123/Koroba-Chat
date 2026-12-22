@@ -7,6 +7,6 @@ export const previewText = (conversation, meId, blockedIds) => {
   if (blockedIds?.has(m.sender_id) && m.sender_id !== meId) return 'Message masqué (personne bloquée)'
   const caption = (m.content || '').replace(/\s+/g, ' ').trim()
   const text = m.has_attachment ? `📷 ${caption || 'Photo'}` : caption
-  if (m.sender_id === meId) return `Vous : ${text}`
+  if (m.sender_id === meId) return `Toi : ${text}`
   return conversation.is_group ? `${m.username} : ${text}` : text
 }

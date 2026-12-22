@@ -39,15 +39,15 @@ export const formatListTime = (value, now = new Date()) => {
   return d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: '2-digit' })
 }
 
-// "à l'instant", "il y a 5 min", "il y a 3 h", "hier à 14:05", "le 12/12"
+// "vu à l'instant", "vu il y a 5 min", "vu il y a 3 h", "vu hier à 14:05", "vu le 12/12", "hors ligne"
 export const formatLastSeen = (value, now = new Date()) => {
   const d = parseServerDate(value)
   if (!d) return 'hors ligne'
   const minutes = Math.floor((now - d) / 60000)
-  if (minutes < 1) return "à l'instant"
-  if (minutes < 60) return `il y a ${minutes} min`
+  if (minutes < 1) return "vu à l'instant"
+  if (minutes < 60) return `vu il y a ${minutes} min`
   const diff = daysBetween(d, now)
-  if (diff === 0) return `il y a ${Math.floor(minutes / 60)} h`
-  if (diff === 1) return `hier à ${formatHour(d)}`
-  return `le ${d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })}`
+  if (diff === 0) return `vu il y a ${Math.floor(minutes / 60)} h`
+  if (diff === 1) return `vu hier à ${formatHour(d)}`
+  return `vu le ${d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })}`
 }

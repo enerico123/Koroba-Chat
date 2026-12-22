@@ -48,7 +48,7 @@ export default function GoogleButton({ onSuccess, onError }) {
             })
       })
       window.google.accounts.id.renderButton(box.current, {
-        theme: 'filled_black', size: 'large', shape: 'pill', text: 'continue_with', locale: 'fr', width: 280
+        theme: document.documentElement.dataset.theme === 'light' ? 'outline' : 'filled_black', size: 'large', shape: 'pill', text: 'continue_with', locale: 'fr', width: 280
       })
     }).catch(() => {})
     return () => { cancelled = true }

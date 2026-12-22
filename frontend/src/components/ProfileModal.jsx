@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Camera, LogOut, Trash2 } from 'lucide-react'
+import { Camera, ChevronRight, LogOut, Trash2 } from 'lucide-react'
 import Modal from './Modal'
 import Avatar from './Avatar'
 import { useApp } from '../state/AppContext'
@@ -26,6 +26,7 @@ export default function ProfileModal({ onClose }) {
   const [confirm, setConfirm] = useState('')
   const [pwMsg, setPwMsg] = useState(null)
   const [pwBusy, setPwBusy] = useState(false)
+  const [pwOpen, setPwOpen] = useState(false)
   const needsCurrent = me.password_set !== 0 // un compte créé via Google peut choisir un mot de passe sans l'ancien
 
   // Suppression du compte (confirmée par le mot de passe, ou par le pseudo pour un compte Google sans mot de passe)
@@ -87,7 +88,7 @@ export default function ProfileModal({ onClose }) {
     try {
       await api.put(`/users/${me.id}`, { username: value })
       setMe((m) => ({ ...m, username: value }))
-      setNameMsg({ ok: true, text: 'Pseudo modifié ✅' })
+      setNameMsg({ ok: true, text: 'Pseudo modifié' })
     } catch (err) {
       setNameMsg({ ok: false, text: err.message })
     }
@@ -129,12 +130,12 @@ export default function ProfileModal({ onClose }) {
       </div>
       {error && <p className="error-text">{error}</p>}
 
-      <section className="profile-section">
+      <section className="profile-section card">
         <h4>Apparence</h4>
         <ThemeSwitch />
       </section>
 
-      <form className="profile-section" onSubmit={saveName}>
+      <form className="profile-section card" onSubmit={saveName}>
         <h4>Pseudo</h4>
         <div className="modal-row">
           <input value={username} maxLength={15} autoComplete="off" autoCapitalize="off" spellCheck={false}
@@ -144,8 +145,11 @@ export default function ProfileModal({ onClose }) {
         {nameMsg && <p className={nameMsg.ok ? 'ok-text' : 'error-text'}>{nameMsg.text}</p>}
       </form>
 
-      <form className="profile-section" onSubmit={savePassword}>
-        <h4>Mot de passe</h4>
+      <form className="profile-section card" onSubmit={savePassword}>
+        <button type="button" className={`profile-row ${pwOpen ? 'open' : ''}`} aria-expanded={pwOpen} onClick={() => setPwOpen(o => !o)}>
+          <span>{needsCurrent ? 'Changer le mot de passe' : 'Choisir un mot de passe'}</span><ChevronRight size={18} />
+        </button>
+        {pwOpen && (<>
         {!needsCurrent && <p className="muted small">Ton compte est lié à Google. Tu peux aussi choisir un mot de passe pour te connecter sans Google.</p>}
         {needsCurrent && (
           <input type="password" placeholder="Mot de passe actuel" autoComplete="current-password" value={current}
@@ -158,10 +162,11 @@ export default function ProfileModal({ onClose }) {
         <button className="btn" disabled={pwBusy}>Changer le mot de passe</button>
         {pwMsg && <p className={pwMsg.ok ? 'ok-text' : 'error-text'}>{pwMsg.text}</p>}
         <p className="muted small">Tous tes autres appareils seront déconnectés.</p>
+        </>)}
       </form>
 
       {blocked.length > 0 && (
-        <section className="profile-section">
+        <section className="profile-section card">
           <h4>Personnes bloquées</h4>
           {blocked.map((u) => (
             <div key={u.id} className="blocked-row">
@@ -173,17 +178,17 @@ export default function ProfileModal({ onClose }) {
         </section>
       )}
 
-      <section className="profile-section">
+      <section className="profile-end">
         <button type="button" className="btn btn-danger profile-logout" onClick={onLogout}>
           <LogOut size={16} /> Se déconnecter
         </button>
       </section>
 
-      <section className="profile-section">
+      <section className="profile-end">
         {!delOpen ? (
           <button type="button" className="profile-delete-link" onClick={() => setDelOpen(true)}>Supprimer mon compte</button>
         ) : (
-          <form className="profile-delete" onSubmit={deleteAccount}>
+          <form className="profile-delete card" onSubmit={deleteAccount}>
             <h4>Supprimer mon compte</h4>
             <p className="small">
               C'est <strong>définitif</strong>. Tes messages et tes photos sont effacés, tu quittes tous tes groupes, et tes
@@ -194,7 +199,7 @@ export default function ProfileModal({ onClose }) {
                    placeholder={needsCurrent ? 'Ton mot de passe, pour confirmer' : `Tape ton pseudo (${me.username}) pour confirmer`}
                    onChange={(e) => { setDelValue(e.target.value); setDelError(null) }} />
             {delError && <p className="error-text">{delError}</p>}
-            <button className="btn btn-danger" disabled={delBusy || !delValue}>{delBusy ? '…' : 'Supprimer définitivement mon compte'}</button>
+            <button className="btn btn-danger-solid" disabled={delBusy || !delValue}>{delBusy ? '…' : 'Supprimer définitivement mon compte'}</button>
             <button type="button" className="btn btn-ghost" onClick={() => { setDelOpen(false); setDelValue(''); setDelError(null) }}>Annuler</button>
           </form>
         )}

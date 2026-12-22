@@ -1,29 +1,31 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Download, ImageOff, X } from 'lucide-react'
+import { createPortal } from 'react-dom'
 import { useApp } from '../state/AppContext'
+import { createBlobCache } from '../lib/blobUrl'
+import { useExit } from '../hooks/useExit'
 import './Photo.css'
 
 // Les photos demandent la connexion : on les télécharge avec le jeton, puis on les garde (une par photo).
-const cache = new Map() // id → Promise<url>
-const loadPhoto = (api, id) => {
-  if (!cache.has(id)) {
-    const p = api.blob(`/attachments/${id}`).then((b) => URL.createObjectURL(b))
-    p.catch(() => cache.delete(id))
-    cache.set(id, p)
-  }
-  return cache.get(id)
+const cache = createBlobCache()
+const loadPhoto = (api, id) => cache.load(id, () => api.blob(`/attachments/${id}`))
+const initial = (id, available) => {
+  if (!available) return { status: 'gone', url: null }
+  const url = cache.peek(id)
+  return { status: url ? 'ok' : 'loading', url }
 }
 
 // status : 'loading' | 'ok' | 'gone' (supprimée du serveur : quota ou message supprimé) | 'error' (réseau : on peut réessayer)
 const usePhoto = (id, available) => {
   const { api } = useApp()
-  const [state, setState] = useState({ status: available ? 'loading' : 'gone', url: null })
+  const [state, setState] = useState(() => initial(id, available))
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
-    if (!available) return setState({ status: 'gone', url: null })
+    const now = initial(id, available)
+    setState(now)
+    if (now.status !== 'loading') return
     let alive = true
-    setState({ status: 'loading', url: null })
     loadPhoto(api, id)
       .then((url) => alive && setState({ status: 'ok', url }))
       .catch((err) => alive && setState({ status: err.status === 410 || err.status === 404 ? 'gone' : 'error', url: null }))
@@ -35,19 +37,22 @@ const usePhoto = (id, available) => {
 
 // Photo plein écran : clic ou Échap pour fermer, bouton pour l'enregistrer
 function Lightbox({ url, onClose }) {
+  const ref = useRef(null)
+  useExit(ref)
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
-  return (
-    <div className="lightbox" role="dialog" aria-label="Photo" onClick={onClose}>
-      <div className="lightbox-bar" onClick={(e) => e.stopPropagation()}>
+  return createPortal(
+    <div className="lightbox" ref={ref} role="dialog" aria-label="Photo" onClick={onClose}>
+      <div className="lightbox-bar" onDoubleClick={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
         <a className="icon-btn" href={url} download="photo.jpg" aria-label="Enregistrer la photo" title="Enregistrer"><Download size={22} /></a>
         <button className="icon-btn" onClick={onClose} aria-label="Fermer"><X size={24} /></button>
       </div>
       <img src={url} alt="Photo" draggable={false} onClick={(e) => e.stopPropagation()} />
-    </div>
+    </div>,
+    document.body
   )
 }
 

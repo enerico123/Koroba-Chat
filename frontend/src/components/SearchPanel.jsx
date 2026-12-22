@@ -76,7 +76,7 @@ export default function SearchPanel({ conversation, onClose }) {
   }
 
   return (
-    <aside className="search-panel">
+    <aside className="search-panel glass-thick">
       <div className="search-head">
         <div className="search-input">
           <Search size={16} />
@@ -86,7 +86,7 @@ export default function SearchPanel({ conversation, onClose }) {
       </div>
 
       <div className="tabs search-scope">
-        <button className={scope === 'current' ? 'active' : ''} onClick={() => setScope('current')}>Cette conversation</button>
+        <button className={scope === 'current' ? 'active' : ''} onClick={() => setScope('current')}>Cette discussion</button>
         <button className={scope === 'all' ? 'active' : ''} onClick={() => setScope('all')}>Toutes</button>
       </div>
 

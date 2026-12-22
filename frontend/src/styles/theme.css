@@ -1,82 +1,90 @@
-/* Variables de design. Tout le reste de l'interface s'appuie dessus (thème sombre par défaut). */
+/* Variables de design. Tout le reste de l'interface s'appuie dessus.
+   L'attribut data-theme ("light" ou "dark", déjà résolu) est posé sur <html> avant l'affichage : voir index.html et lib/theme.js. */
 :root {
-  --bg: #0d0f14;
-  --surface: #151822;
-  --surface-2: #1c202c;
-  --surface-3: #262b3a;
-  --border: #2a3040;
-  --text: #e9ecf3;
-  --text-muted: #8f99ad;
-  --accent: #6d8dff;
-  --accent-strong: #5473f0;
+  --bg: #0a0e19;
+  /* Fond d'ambiance : c'est lui que le verre laisse deviner */
+  --wall:
+    radial-gradient(60vmax 50vmax at 8% -5%, rgba(38, 104, 232, 0.42), transparent 70%),
+    radial-gradient(50vmax 45vmax at 105% 25%, rgba(18, 150, 170, 0.26), transparent 70%),
+    radial-gradient(65vmax 50vmax at 45% 115%, rgba(74, 70, 200, 0.34), transparent 70%);
+
+  /* Verre : fin (barres flottantes), épais (fenêtres et menus) */
+  --glass: rgba(38, 45, 64, 0.52);
+  --glass-thick: rgba(27, 32, 46, 0.8);
+  --glass-solid: #1b202e;
+  --glass-border: rgba(255, 255, 255, 0.13);
+  --glass-hi: rgba(255, 255, 255, 0.16);
+  --glass-shadow: 0 8px 30px rgba(0, 0, 0, 0.28);
+  --shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+
+  /* Remplissages translucides posés sur le verre */
+  --surface-2: rgba(255, 255, 255, 0.07);
+  --surface-3: rgba(255, 255, 255, 0.13);
+  --border: rgba(255, 255, 255, 0.1);
+  --dot-ring: #1c2436;
+
+  --text: #f3f5fa;
+  --text-muted: #a3acc0;
+  --accent: #6aa8ff;
+  --accent-strong: #1f74f0;
   --accent-contrast: #ffffff;
-  --bubble-me: #4c6ae8;
+  --accent-soft: rgba(80, 150, 255, 0.2);
+  --bubble-me: linear-gradient(180deg, #2a7cf4, #1a66e2);
   --bubble-me-text: #ffffff;
-  --bubble-other: #1f2432;
-  --bubble-other-text: #e9ecf3;
-  --danger: #ef5b5b;
-  --success: #37c98a;
-  --overlay: rgba(4, 6, 12, 0.66);
-  --shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
-  --radius: 14px;
-  --radius-sm: 9px;
-  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --bubble-other: rgba(255, 255, 255, 0.12);
+  --bubble-other-text: #f3f5fa;
+  --danger: #ff6b66;
+  --danger-strong: #d9363a;
+  --success: #3ddc91;
+  --overlay: rgba(3, 5, 12, 0.5);
+
+  --radius-xl: 28px;
+  --radius: 20px;
+  --radius-sm: 13px;
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  --spring: cubic-bezier(0.32, 0.72, 0, 1);            /* courbe des écrans iOS */
+  --bounce: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
   color-scheme: dark;
 }
 
-/* ───── Thème clair ─────
-   Choisi dans Profil → Apparence : "light" (clair), "dark" (sombre) ou "auto" (suit le téléphone / l'ordinateur).
-   L'attribut data-theme est posé sur <html> avant l'affichage (voir index.html et lib/theme.js). */
 html[data-theme="light"] {
-  --bg: #eef1f6;
-  --surface: #ffffff;
-  --surface-2: #f3f5f9;
-  --surface-3: #e6eaf2;
-  --border: #dbe0ea;
-  --text: #151a26;
-  --text-muted: #5b667c;
-  --accent: #3a55d8;
-  --accent-strong: #3a55d8;
-  --accent-contrast: #ffffff;
-  --bubble-me: #3a55d8;
-  --bubble-me-text: #ffffff;
-  --bubble-other: #ffffff;
-  --bubble-other-text: #151a26;
-  --danger: #d23b3b;
-  --success: #168a5c;
-  --overlay: rgba(20, 26, 40, 0.42);
-  --shadow: 0 12px 40px rgba(20, 30, 60, 0.18);
+  --bg: #e9eff9;
+  --wall:
+    radial-gradient(60vmax 50vmax at 5% -5%, rgba(120, 175, 255, 0.55), transparent 70%),
+    radial-gradient(50vmax 45vmax at 105% 20%, rgba(135, 222, 226, 0.45), transparent 70%),
+    radial-gradient(65vmax 50vmax at 45% 115%, rgba(178, 178, 255, 0.5), transparent 70%);
+  --glass: rgba(255, 255, 255, 0.55);
+  --glass-thick: rgba(247, 249, 254, 0.84);
+  --glass-solid: #f7f9fe;
+  --glass-border: rgba(255, 255, 255, 0.75);
+  --glass-hi: rgba(255, 255, 255, 0.9);
+  --glass-shadow: 0 8px 30px rgba(44, 66, 120, 0.14);
+  --shadow: 0 20px 60px rgba(34, 52, 100, 0.25);
+  --surface-2: rgba(50, 75, 130, 0.08);
+  --surface-3: rgba(50, 75, 130, 0.15);
+  --border: rgba(40, 60, 110, 0.13);
+  --dot-ring: #f1f5fc;
+  --text: #121826;
+  --text-muted: #525d75;
+  --accent: #0f5fd8;
+  --accent-strong: #1a6cea;
+  --accent-soft: rgba(26, 108, 234, 0.14);
+  --bubble-other: rgba(255, 255, 255, 0.85);
+  --bubble-other-text: #121826;
+  --danger: #c9282d;
+  --success: #117a4c;
+  --overlay: rgba(28, 40, 72, 0.28);
   color-scheme: light;
 }
-@media (prefers-color-scheme: light) {
-  html[data-theme="auto"] {
-    --bg: #eef1f6;
-    --surface: #ffffff;
-    --surface-2: #f3f5f9;
-    --surface-3: #e6eaf2;
-    --border: #dbe0ea;
-    --text: #151a26;
-    --text-muted: #5b667c;
-    --accent: #3a55d8;
-    --accent-strong: #3a55d8;
-    --accent-contrast: #ffffff;
-    --bubble-me: #3a55d8;
-    --bubble-me-text: #ffffff;
-    --bubble-other: #ffffff;
-    --bubble-other-text: #151a26;
-    --danger: #d23b3b;
-    --success: #168a5c;
-    --overlay: rgba(20, 26, 40, 0.42);
-    --shadow: 0 12px 40px rgba(20, 30, 60, 0.18);
-    color-scheme: light;
-  }
-}
 
-/* Appli installée sur iPhone : la barre d'état reste claire sur texte blanc (réglage fixé à l'installation).
-   En thème clair, on la double d'une bande sombre pour que l'heure et la batterie restent lisibles. */
+/* Appli installée sur iPhone : l'heure et la batterie restent blanches (réglage fixé à l'installation).
+   En thème clair, un voile sombre en haut de l'écran les garde lisibles. */
 @media (display-mode: standalone) {
-  html[data-theme="light"]::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); background: #151822; z-index: 1000; pointer-events: none; }
-}
-@media (display-mode: standalone) and (prefers-color-scheme: light) {
-  html[data-theme="auto"]::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); background: #151822; z-index: 1000; pointer-events: none; }
+  html[data-theme="light"]::before {
+    content: ''; position: fixed; inset: 0 0 auto; height: calc(var(--safe-top) * 1.25); z-index: 1000; pointer-events: none;
+    background: linear-gradient(rgba(24, 40, 82, 0.72) 55%, transparent);
+  }
 }

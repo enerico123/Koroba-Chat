@@ -1,0 +1,4 @@
+.popover { position: fixed; z-index: 150; border-radius: var(--radius); animation: pop-in 0.28s var(--spring); }
+.popover.closing { animation: pop-out 0.16s ease-in forwards; }
+@keyframes pop-in { from { transform: scale(0.6); opacity: 0; } }
+@keyframes pop-out { to { transform: scale(0.85); opacity: 0; } }

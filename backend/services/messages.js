@@ -8,7 +8,7 @@ const { isBlockedEitherWay } = require('./blocks')
 // Colonnes d'un message + auteur + message cité (réponse)
 const SELECT_MESSAGES = `
   SELECT m.id, m.conversation_id, m.sender_id, m.content, m.type, m.created_at, m.edited_at, m.is_deleted, m.client_id,
-         u.username,
+         u.username, u.avatar_v AS u_avatar_v,
          r.id AS r_id, r.sender_id AS r_sender_id, ru.username AS r_username,
          substr(r.content, 1, 200) AS r_content, r.is_deleted AS r_deleted, r.type AS r_type,
          EXISTS(SELECT 1 FROM attachments WHERE message_id = r.id) AS r_att,
@@ -28,6 +28,7 @@ const shapeMessage = (row) => ({
   client_id: row.client_id,
   sender_id: row.sender_id,
   username: row.username, // lu en base : reste juste si le user change de pseudo
+  sender_avatar_v: row.u_avatar_v || null,
   content: row.is_deleted ? null : row.content,
   created_at: row.created_at,
   edited_at: row.edited_at,

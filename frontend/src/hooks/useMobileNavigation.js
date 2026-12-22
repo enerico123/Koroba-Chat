@@ -15,7 +15,7 @@ export const useMobileNavigation = () => {
 
   useEffect(() => {
     if (!mobile) return
-    const onPop = (e) => { if (!e.state?.chat) setActiveId(null) }
+    const onPop = (e) => { if (!e.state?.chat) setActiveId(null, { animate: !e.hasUAVisualTransition }) }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [mobile, setActiveId])

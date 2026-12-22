@@ -1,39 +1,40 @@
-.composer-wrap { min-width: 0; padding: 8px 14px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); background: var(--surface); }
-.composer { display: flex; align-items: flex-end; gap: 8px; }
-.composer textarea {
-  flex: 1; min-width: 0; resize: none; max-height: 140px; line-height: 1.35;
-  border-radius: 20px; padding: 10px 16px; font-size: 16px;
+.composer-wrap { min-width: 0; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+.composer-wrap > * { pointer-events: auto; }
+.composer { display: flex; align-items: flex-end; gap: 8px; pointer-events: none; }
+.composer > * { pointer-events: auto; }
+.icon-btn.composer-add { width: 46px; height: 46px; }
+.composer-field { flex: 1; min-width: 0; display: flex; align-items: flex-end; border-radius: 23px; transition: border-color 0.2s; }
+.composer-field:focus-within { border-color: var(--accent); }
+.composer-field textarea {
+  flex: 1; min-width: 0; height: 44px; max-height: 140px; resize: none; line-height: 22px; font-size: 16px;
+  padding: 11px 4px 11px 18px; background: none; border: none; border-radius: 0; box-shadow: none; scrollbar-width: none;
 }
+.icon-btn.composer-emoji { width: 40px; height: 44px; color: var(--text-muted); }
 .send-btn {
-  flex: none; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center;
-  background: var(--accent-strong); color: #fff; transition: background 0.15s, opacity 0.15s;
+  flex: none; width: 0; height: 34px; margin: 5px 0; border-radius: 50%; display: grid; place-items: center; overflow: hidden;
+  background: var(--accent-strong); color: #fff; opacity: 0; transform: scale(0.3);
+  transition: width 0.28s var(--spring), transform 0.32s var(--bounce), opacity 0.18s, margin 0.28s var(--spring);
 }
-.send-btn:hover:not(:disabled) { background: var(--accent); }
-.composer-error { padding: 0 6px 6px; }
+.send-btn.on { width: 34px; margin-right: 5px; opacity: 1; transform: none; }
+.send-btn.on:active { transform: scale(0.88); }
+.composer-error { align-self: flex-start; padding: 8px 14px; border-radius: 16px; }
 
-.composer-context {
-  display: flex; align-items: center; gap: 10px; margin-bottom: 8px; padding: 6px 6px 6px 12px;
-  border-left: 3px solid var(--accent); border-radius: 8px; background: var(--surface-2); color: var(--accent);
-}
-.composer-context { min-width: 0; }
-.composer-context-text { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 13px; }
-.composer-context-text strong { color: var(--accent); }
+.composer-context, .composer-photo { min-width: 0; display: flex; align-items: center; gap: 12px; border-radius: 20px; animation: lift-in 0.3s var(--spring); }
+@keyframes lift-in { from { transform: translateY(14px); opacity: 0; } }
+.composer-context { padding: 7px 7px 7px 16px; color: var(--accent); }
+.composer-context > svg { flex: none; }
+.composer-context-text { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 14px; line-height: 1.35; }
 .composer-context-text span { color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.composer-emoji { position: relative; flex: none; align-self: flex-end; height: 42px; display: grid; place-items: center; }
-.composer-picker { bottom: 100%; left: 0; margin-bottom: 8px; }
-
 /* Photo en cours d'envoi, au-dessus de la zone de saisie */
-.composer-photo { display: flex; align-items: center; gap: 10px; padding: 0 0 8px; min-width: 0; }
-.composer-photo-thumb { position: relative; flex: none; width: 52px; height: 52px; border-radius: 10px; overflow: hidden; background: var(--surface-3); }
+.composer-photo { padding: 8px; }
+.composer-photo-thumb { position: relative; flex: none; width: 60px; height: 60px; border-radius: 14px; overflow: hidden; background: var(--surface-3); }
 .composer-photo-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .composer-photo-spin { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, 0.35); }
-.composer-photo-spin::after { content: ''; width: 20px; height: 20px; border: 2px solid #fff; border-top-color: transparent; border-radius: 50%; animation: composer-spin 0.8s linear infinite; }
+.composer-photo-spin::after { content: ''; width: 22px; height: 22px; border: 2.5px solid #fff; border-top-color: transparent; border-radius: 50%; animation: composer-spin 0.8s linear infinite; }
 @keyframes composer-spin { to { transform: rotate(360deg); } }
-.composer-photo-status { flex: 1; min-width: 0; font-size: 13px; }
+.composer-photo-status { flex: 1; min-width: 0; font-size: 14px; }
 
 /* Discussion privée avec une personne bloquée : pas de saisie */
-.blocked-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); background: var(--surface); color: var(--text-muted); font-size: 14px; }
-.report-form { display: flex; flex-direction: column; gap: 10px; }
-.report-reason { display: flex; align-items: center; gap: 10px; cursor: pointer; }
-.report-reason input { width: auto; flex: none; }
+.blocked-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 7px 7px 20px; border-radius: 999px; }
+.blocked-bar span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -1,8 +1,6 @@
-.verify-banner {
-  display: flex; align-items: center; gap: 10px; margin: 0 10px 8px; padding: 10px;
-  border-radius: var(--radius); background: var(--surface-2); border: 1px solid var(--border);
-}
+.verify-banner { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin: 0 14px 12px; padding: 12px 6px 12px 14px; border-radius: var(--radius); background: var(--surface-2); }
 .verify-icon { flex: none; color: var(--accent); }
-.verify-text { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 12.5px; color: var(--text-muted); line-height: 1.3; }
-.verify-text strong { color: var(--text); font-size: 14px; }
-.verify-banner .btn { flex: none; }
+.verify-text { flex: 1 1 150px; min-width: 0; display: flex; flex-direction: column; font-size: 13px; color: var(--text-muted); line-height: 1.35; }
+.verify-text strong { color: var(--text); font-size: 14.5px; }
+.verify-banner .btn { flex: none; padding: 8px 14px; font-size: 14px; }
+.verify-banner .icon-btn { width: 34px; margin-left: -8px; color: var(--text-muted); }

@@ -27,7 +27,7 @@ export default function ConnectionBanner() {
   if (!down || !late) return null
   const waiting = outbox.length
   return (
-    <div className="connection-banner" role="status">
+    <div className="connection-banner glass-thick" role="status">
       <WifiOff size={15} />
       <span>{online ? 'Reconnexion…' : 'Hors ligne'}{waiting > 0 && ` · ${waiting} message${waiting > 1 ? 's' : ''} en attente`}</span>
     </div>

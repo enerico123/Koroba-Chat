@@ -40,6 +40,7 @@ export default function NotificationsModal({ onClose }) {
 
   return (
     <Modal title="Notifications" onClose={onClose}>
+      <div className="card">
       <div className="settings-row">
         <div>
           <strong>Notifications sur cet appareil</strong>
@@ -65,6 +66,7 @@ export default function NotificationsModal({ onClose }) {
         </div>
         <button className={`switch ${sound ? 'on' : ''}`} role="switch" aria-checked={sound} aria-label="Son"
                 onClick={() => { const v = !sound; setSound(v); setSoundEnabled(v); if (v) playDing() }}><span /></button>
+      </div>
       </div>
       {error && <p className="error-text">{error}</p>}
     </Modal>

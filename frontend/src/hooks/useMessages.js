@@ -24,6 +24,9 @@ export const useMessages = (conversationId) => {
   ref.current.messages = messages
   ref.current.hasMoreAfter = hasMoreAfter
 
+  // Dernière page de chaque discussion déjà ouverte (en mémoire, oubliée à la déconnexion)
+  const pages = useRef(new Map())
+
   const url = useCallback((query) => `/messages/${conversationId}?${query}`, [conversationId])
 
   // Chaque chargement "remplaçant" la liste prend un numéro : si on change de conversation entre-temps,
@@ -51,8 +54,9 @@ export const useMessages = (conversationId) => {
   const loadAround = useCallback((messageId) => replaceWith(`around=${messageId}&limit=${PAGE}`), [replaceWith])
 
   useEffect(() => {
-    setMessages([])
-    setHasMoreBefore(false)
+    const known = pages.current.get(conversationId)
+    setMessages(known?.messages || [])
+    setHasMoreBefore(known?.hasMoreBefore || false)
     setHasMoreAfter(false)
     setError(null)
     ref.current.busyOlder = ref.current.busyNewer = false
@@ -60,6 +64,11 @@ export const useMessages = (conversationId) => {
     loadLatest()
     return () => { ref.current.request++ }
   }, [conversationId, loadLatest])
+
+  useEffect(() => {
+    if (loading || hasMoreAfter || !messages.length || Number(messages[0].conversationId) !== Number(conversationId)) return
+    pages.current.set(conversationId, { messages: messages.slice(-PAGE), hasMoreBefore: hasMoreBefore || messages.length > PAGE })
+  }, [messages, loading, hasMoreAfter, hasMoreBefore, conversationId])
 
   // Remonter l'historique
   const loadOlder = useCallback(async () => {

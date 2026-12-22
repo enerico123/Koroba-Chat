@@ -1,64 +1,112 @@
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 html, body, #root { height: 100%; }
+html { background: var(--bg); }
 
 body {
   font-family: var(--font);
-  background: var(--bg);
+  background: var(--wall), var(--bg);
   color: var(--text);
   font-size: 15px;
   line-height: 1.4;
+  letter-spacing: -0.006em;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
 }
+h1, h2, h3, h4 { letter-spacing: -0.02em; }
 
-button, input, textarea, select { font: inherit; color: inherit; }
+button, input, textarea, select { font: inherit; letter-spacing: inherit; color: inherit; }
 button { cursor: pointer; background: none; border: none; }
-button:disabled { cursor: not-allowed; opacity: 0.5; }
+button:disabled { cursor: not-allowed; opacity: 0.45; }
 
 input, textarea {
   background: var(--surface-2);
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  padding: 10px 12px;
+  padding: 11px 14px;
   outline: none;
-  transition: border-color 0.15s;
+  transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
 }
-input:focus, textarea:focus { border-color: var(--accent); }
-input::placeholder, textarea::placeholder { color: var(--text-muted); }
+input:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 1; }
+input[type="radio"] { accent-color: var(--accent-strong); }
 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input:not([type="radio"]):focus-visible, textarea:focus-visible { outline: none; } /* les champs ont déjà leur halo */
 
-/* Boutons */
-.btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  padding: 9px 16px; border-radius: var(--radius-sm);
-  background: var(--surface-3); color: var(--text); font-weight: 500;
-  transition: background 0.15s, transform 0.05s;
+/* ───── Verre ─────
+   Valeurs de flou écrites en dur : Safari ignore les variables dans -webkit-backdrop-filter. */
+.glass, .glass-thick {
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-hi);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
 }
-.btn:hover:not(:disabled) { background: var(--border); }
-.btn:active:not(:disabled) { transform: translateY(1px); }
+.glass-thick {
+  background: var(--glass-thick);
+  box-shadow: var(--shadow), inset 0 1px 0 var(--glass-hi);
+  -webkit-backdrop-filter: blur(40px) saturate(180%);
+  backdrop-filter: blur(40px) saturate(180%);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass, .glass-thick { background: var(--glass-solid); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass, .glass-thick { background: var(--glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+/* ───── Boutons ───── */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 10px 18px; border-radius: 999px;
+  background: var(--surface-3); color: var(--text); font-weight: 600; white-space: nowrap;
+  transition: background 0.2s, transform 0.25s var(--spring), opacity 0.2s, filter 0.2s;
+}
+.btn:active:not(:disabled), .icon-btn:active:not(:disabled) { transform: scale(0.95); }
 .btn-primary { background: var(--accent-strong); color: var(--accent-contrast); }
-.btn-primary:hover:not(:disabled) { background: var(--accent); }
 .btn-danger { background: transparent; color: var(--danger); }
-.btn-danger:hover:not(:disabled) { background: rgba(239, 91, 91, 0.12); }
+.btn-danger-solid { background: var(--danger-strong); color: #fff; }
 .btn-ghost { background: transparent; }
-.btn-ghost:hover:not(:disabled) { background: var(--surface-3); }
 
 .icon-btn {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 36px; height: 36px; border-radius: 50%; color: var(--text-muted);
-  transition: background 0.15s, color 0.15s;
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 38px; height: 38px; border-radius: 50%; color: var(--text);
+  transition: background 0.2s, color 0.2s, transform 0.25s var(--spring);
 }
-.icon-btn:hover:not(:disabled) { background: var(--surface-3); color: var(--text); }
+@media (hover: hover) {
+  .btn:hover:not(:disabled) { filter: brightness(1.12); }
+  .btn-ghost:hover:not(:disabled) { background: var(--surface-2); }
+  .btn-danger:hover:not(:disabled) { background: var(--surface-2); }
+  .icon-btn:hover:not(:disabled) { background: var(--surface-3); }
+}
 
-.error-text { color: var(--danger); font-size: 13px; }
+.error-text { color: var(--danger); font-size: 13.5px; }
 .muted { color: var(--text-muted); }
+.small { font-size: 13px; }
 
 /* Barres de défilement discrètes */
 * { scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
-.btn-danger-solid { background: var(--danger); color: #fff; }
-.btn-danger-solid:hover:not(:disabled) { filter: brightness(1.1); }
 
-.legal-links { text-align: center; font-size: 12px; color: var(--text-muted); }
+/* Contenu en cours de chargement (n'apparaît qu'après un court délai : pas de clignotement si c'est rapide) */
+.skeleton { opacity: 0; animation: skeleton-in 0.3s 0.25s forwards; }
+.skeleton i { display: block; background: var(--surface-3); border-radius: 999px; animation: skeleton-pulse 1.4s ease-in-out infinite; }
+@keyframes skeleton-in { to { opacity: 1; } }
+@keyframes skeleton-pulse { 50% { opacity: 0.45; } }
+
+.legal-links { text-align: center; font-size: 13px; color: var(--text-muted); }
 .legal-links a { color: inherit; padding: 6px 2px; display: inline-block; }
+
+/* ───── Passage liste ⇄ discussion sur téléphone (lib/transition.js) : glissement façon iOS ───── */
+::view-transition-group(root) { animation-duration: 0.38s; }
+::view-transition-old(root), ::view-transition-new(root) {
+  animation: 0.38s var(--spring) both; mix-blend-mode: normal;
+}
+html[data-nav="push"]::view-transition-old(root) { animation-name: nav-under-out; }
+html[data-nav="push"]::view-transition-new(root) { animation-name: nav-over-in; }
+html[data-nav="pop"]::view-transition-old(root) { animation-name: nav-over-out; z-index: 2; }
+html[data-nav="pop"]::view-transition-new(root) { animation-name: nav-under-in; }
+@keyframes nav-over-in { from { transform: translateX(100%); } }
+@keyframes nav-over-out { to { transform: translateX(100%); } }
+@keyframes nav-under-out { to { transform: translateX(-28%); filter: brightness(0.7); } }
+@keyframes nav-under-in { from { transform: translateX(-28%); filter: brightness(0.7); } }
