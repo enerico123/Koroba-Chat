@@ -93,7 +93,7 @@ export default function Chat() {
         )}
       </header>
 
-      <MessageList key={active.id} messages={messages} meId={me.id} isGroup={!!active.is_group} loading={loading}
+      <MessageList key={`list-${active.id}`} messages={messages} meId={me.id} isGroup={!!active.is_group} loading={loading}
                    unreadAfterId={unreadAfterId}
                    hasMoreBefore={hasMoreBefore} hasMoreAfter={hasMoreAfter} loadingOlder={loadingOlder} loadingNewer={loadingNewer}
                    onLoadOlder={loadOlder} onLoadNewer={loadNewer} onJumpToLatest={loadLatest} onJumpTo={goToMessage}
@@ -101,7 +101,7 @@ export default function Chat() {
                    canDelete={(m) => m.sender_id === me.id || (active.is_group && active.is_admin)}
                    onReply={startReply} onEdit={startEdit} onDelete={setDeleting}
                    onReact={(message, emoji) => react(message.id, emoji)} />
-      <Composer key={active.id} replyTo={replyTo} editing={editing} onCancelContext={cancelContext} onEditLast={editLast}
+      <Composer key={`composer-${active.id}`} replyTo={replyTo} editing={editing} onCancelContext={cancelContext} onEditLast={editLast}
                 onSend={async (text) => {
                   const result = await send(text, replyTo?.id)
                   if (result.ok) setReplyTo(null)
@@ -122,7 +122,7 @@ export default function Chat() {
                       onClose={() => setDeleting(null)} onConfirm={() => remove(deleting.id)} />
       )}
 
-      {showSearch && <SearchPanel key={active.id} conversation={active} onClose={() => setShowSearch(false)} />}
+      {showSearch && <SearchPanel key={`search-${active.id}`} conversation={active} onClose={() => setShowSearch(false)} />}
       {showInfo && <GroupInfoModal conversation={active} onClose={() => setShowInfo(false)} />}
       {showAdd && <AddMemberModal conversation={active} onClose={() => setShowAdd(false)} />}
     </section>
