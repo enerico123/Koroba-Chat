@@ -1,18 +1,18 @@
 name: CI
 
-# Vérifie chaque Pull Request et chaque push : tests du backend + build du frontend.
+# Vérifie chaque Pull Request : tests du backend + build du frontend.
+# Sur main, c'est deploy.yml qui rappelle ce workflow (workflow_call) avant de déployer :
+# pas de déclencheur push ici, sinon deux exécutions simultanées s'annulent mutuellement.
 on:
   pull_request:
-  push:
-    branches: [main]
-  workflow_call: # réutilisé par deploy.yml
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   backend:
