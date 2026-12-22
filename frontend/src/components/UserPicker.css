@@ -8,3 +8,7 @@
 .picker-row:hover { background: var(--surface-2); }
 .picker-row.selected { background: var(--surface-3); color: var(--accent); }
 .picker-name { flex: 1; font-weight: 500; }
+.picker-search { position: relative; }
+.picker-search svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; }
+.picker-search input { width: 100%; padding-left: 36px; }
+.picker-hint { margin: 0; font-size: 13px; }
