@@ -10,7 +10,7 @@ const PAGE = 50
 // sur un résultat de recherche) : hasMoreAfter vaut alors true et les nouveaux messages ne sont pas
 // ajoutés à la volée (ça créerait un trou) — on les charge en descendant, ou via "Revenir en bas".
 export const useMessages = (conversationId) => {
-  const { api, socket, me, outbox, enqueue, subscribeDelivered } = useApp()
+  const { api, socket, me, outbox, enqueue, subscribeDelivered, blockedIds } = useApp()
   const [messages, setMessages] = useState([])
   const [hasMoreBefore, setHasMoreBefore] = useState(false)
   const [hasMoreAfter, setHasMoreAfter] = useState(false)
@@ -180,18 +180,20 @@ export const useMessages = (conversationId) => {
   }, [enqueue, conversationId])
 
   // Liste affichée = messages du serveur + messages en cours d'envoi (pas ceux déjà arrivés du serveur : même client_id)
+  // Les messages des personnes que j'ai bloquées sont masqués (les miens restent)
+  const visible = useMemo(() => messages.filter(m => !blockedIds.has(m.sender_id) || m.sender_id === me.id), [messages, blockedIds, me.id])
   const shown = useMemo(() => {
-    if (hasMoreAfter) return messages
+    if (hasMoreAfter) return visible
     const pending = outbox
-      .filter(o => o.conversationId === conversationId && !messages.some(m => m.client_id === o.clientId))
+      .filter(o => o.conversationId === conversationId && !visible.some(m => m.client_id === o.clientId))
       .map(o => ({
         id: `local-${o.clientId}`, local: true, clientId: o.clientId, status: o.status, error: o.error,
         conversationId: o.conversationId, type: 'text', sender_id: me.id, username: me.username,
         content: o.content, attachment: o.attachment ? { ...o.attachment, available: true } : null, created_at: o.createdAt, edited_at: null, is_deleted: false, reactions: [],
         reply_to: o.replyTo ? { ...o.replyTo, is_deleted: false } : null
       }))
-    return pending.length ? [...messages, ...pending] : messages
-  }, [messages, outbox, conversationId, hasMoreAfter, me.id, me.username])
+    return pending.length ? [...visible, ...pending] : visible
+  }, [visible, outbox, conversationId, hasMoreAfter, me.id, me.username])
 
   const edit = useCallback(async (messageId, content) => {
     try {

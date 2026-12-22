@@ -31,3 +31,9 @@
 .composer-photo-spin::after { content: ''; width: 20px; height: 20px; border: 2px solid #fff; border-top-color: transparent; border-radius: 50%; animation: composer-spin 0.8s linear infinite; }
 @keyframes composer-spin { to { transform: rotate(360deg); } }
 .composer-photo-status { flex: 1; min-width: 0; font-size: 13px; }
+
+/* Discussion privée avec une personne bloquée : pas de saisie */
+.blocked-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); background: var(--surface); color: var(--text-muted); font-size: 14px; }
+.report-form { display: flex; flex-direction: column; gap: 10px; }
+.report-reason { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.report-reason input { width: auto; flex: none; }

@@ -11,3 +11,6 @@
 .profile-delete-link:hover { color: var(--danger); }
 .profile-delete { display: flex; flex-direction: column; gap: 10px; }
 .profile-delete h4 { color: var(--danger); }
+
+.blocked-row { display: flex; align-items: center; gap: 10px; }
+.blocked-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

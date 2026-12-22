@@ -3,6 +3,7 @@ const { isMember } = require('./membership')
 const { cleanMessage, parseId } = require('./validate')
 const { getReactions } = require('./reactions')
 const { expireForMessage } = require('./attachments')
+const { isBlockedEitherWay } = require('./blocks')
 
 // Colonnes d'un message + auteur + message cité (réponse)
 const SELECT_MESSAGES = `
@@ -145,6 +146,16 @@ const createMessage = async ({ conversationId, senderId, content, replyTo = null
   if (cid) {
     const existing = await get('SELECT id FROM messages WHERE sender_id = ? AND client_id = ?', [senderId, cid])
     if (existing) return { message: await getMessageById(existing.id), duplicate: true }
+  }
+
+  // Discussion privée : plus de message si l'un des deux a bloqué l'autre
+  const other = await get(
+    `SELECT cm.user_id FROM conversation_members cm JOIN conversations c ON c.id = cm.conversation_id
+     WHERE cm.conversation_id = ? AND c.is_group = 0 AND cm.user_id != ?`,
+    [convId, senderId]
+  )
+  if (other && (await isBlockedEitherWay(senderId, other.user_id))) {
+    throw new HttpError(403, "Tu ne peux pas envoyer de message dans cette discussion")
   }
 
   // La photo doit avoir été envoyée par moi, dans cette conversation, et ne pas être déjà utilisée ni supprimée

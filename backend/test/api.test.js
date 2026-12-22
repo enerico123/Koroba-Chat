@@ -1316,3 +1316,66 @@ test('suppression de compte : données effacées, groupes et discussions privée
   assert.equal(g2.status, 200)
   assert.notEqual(g2.data.userId, g1.data.userId)
 })
+
+test('blocage et signalement : messages privés coupés, notifications coupées, signalement conservé', async () => {
+  const a = await register('mod_a')
+  const b = await register('mod_b')
+  const c = await register('mod_c')
+  const dm = (await call('POST', '/conversations', { token: a.token, body: { is_group: false, members: [b.userId] } })).data
+  const group = (await call('POST', '/conversations', { token: a.token, body: { name: 'modération', members: [b.userId, c.userId] } })).data
+  const sa = await connect(a.token)
+  const sb = await connect(b.token)
+  const block = (token, id) => call('PUT', `/blocks/${id}`, { token })
+  const unblock = (token, id) => call('DELETE', `/blocks/${id}`, { token })
+
+  // Validation
+  assert.equal((await block(a.token, a.userId)).status, 400)
+  assert.equal((await block(a.token, 999999)).status, 404)
+  assert.deepEqual((await call('GET', '/blocks', { token: a.token })).data, [])
+
+  // A bloque B : A est prévenu sur ses autres appareils, la liste est à jour
+  const evt = waitFor(sa, 'blocks_updated')
+  assert.equal((await block(a.token, b.userId)).status, 200)
+  assert.equal((await block(a.token, b.userId)).status, 200) // sans effet la 2ᵉ fois
+  assert.deepEqual((await evt).map(u => u.id), [b.userId])
+  assert.deepEqual((await call('GET', '/blocks', { token: a.token })).data.map(u => u.username), ['mod_b'])
+
+  // Messages privés refusés dans les DEUX sens ; les groupes restent ouverts
+  assert.equal((await emitAck(sb, 'send_message', { conversationId: dm.id, content: 'hé' })).ok, false)
+  assert.equal((await emitAck(sa, 'send_message', { conversationId: dm.id, content: 'hé' })).ok, false)
+  assert.equal((await emitAck(sb, 'send_message', { conversationId: group.id, content: 'dans le groupe' })).ok, true)
+
+  // Notifications : A (qui a bloqué B) n'est pas notifié des messages de B, C l'est
+  const logFile = path.join(tmpDir, 'push.log')
+  const pushedTo = () => (fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse).map(p => p.user_id) : [])
+  for (const [u, n] of [[a, 'a'], [c, 'c']]) {
+    await call('POST', '/push/subscribe', { token: u.token, body: { endpoint: `https://push.example.com/mod-${n}`, keys: { p256dh: 'k1', auth: 'k2' } } })
+  }
+  fs.writeFileSync(logFile, '')
+  const spoken = await emitAck(sb, 'send_message', { conversationId: group.id, content: 'message de b' })
+  await new Promise(r => setTimeout(r, 300))
+  assert.deepEqual(pushedTo(), [c.userId])
+
+  // Débloquer rouvre la discussion privée
+  assert.equal((await unblock(a.token, b.userId)).status, 200)
+  assert.equal((await emitAck(sb, 'send_message', { conversationId: dm.id, content: 'on se reparle' })).ok, true)
+
+  // Signalement : motif obligatoire, pas son propre message, pas un message hors de mes discussions, copie conservée, une seule fois
+  const report = (token, body) => call('POST', '/reports', { token, body })
+  assert.equal((await report(c.token, { messageId: spoken.message.id })).status, 400)
+  assert.equal((await report(c.token, { messageId: spoken.message.id, reason: 'nimporte' })).status, 400)
+  assert.equal((await report(b.token, { messageId: spoken.message.id, reason: 'spam' })).status, 400)
+  const outsider = await register('mod_out')
+  assert.equal((await report(outsider.token, { messageId: spoken.message.id, reason: 'spam' })).status, 404)
+  assert.equal((await report(c.token, { messageId: spoken.message.id, reason: 'harcelement', details: 'insultes' })).status, 201)
+  assert.equal((await report(c.token, { messageId: spoken.message.id, reason: 'harcelement' })).status, 201) // idempotent
+
+  const sqlite3 = require('sqlite3')
+  const rows = await new Promise((resolve, reject) => {
+    const conn = new sqlite3.Database(path.join(tmpDir, 'test.db'), sqlite3.OPEN_READONLY)
+    conn.all('SELECT * FROM reports', (err, r) => { conn.close(); err ? reject(err) : resolve(r) })
+  })
+  const mine = rows.filter(r => r.message_id === spoken.message.id)
+  assert.equal(mine.length, 1)
+  assert.deepEqual([mine[0].reporter_id, mine[0].reported_user_id, mine[0].message_content, mine[0].reason, mine[0].details], [c.userId, b.userId, 'message de b', 'harcelement', 'insultes'])
+})

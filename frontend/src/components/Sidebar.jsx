@@ -14,7 +14,7 @@ import { convTitle } from '../lib/conversation'
 import './Sidebar.css'
 
 export default function Sidebar() {
-  const { me, conversations, activeId, setActiveId, onLogout, loaded, typingNames, presence } = useApp()
+  const { me, conversations, activeId, setActiveId, onLogout, loaded, typingNames, presence, blockedIds } = useApp()
   const [showNew, setShowNew] = useState(false)
   const [showNotifs, setShowNotifs] = useState(false)
   const [showProfile, setShowProfile] = useState(false)
@@ -71,7 +71,7 @@ export default function Sidebar() {
                   <span className="conv-time">{formatListTime(conv.last_message?.created_at || conv.created_at)}</span>
                 </span>
                 <span className="conv-bottom">
-                  <span className={`conv-preview ${typing ? 'typing' : ''}`}>{typing || previewText(conv, me.id)}</span>
+                  <span className={`conv-preview ${typing ? 'typing' : ''}`}>{typing || previewText(conv, me.id, blockedIds)}</span>
                   {unread && <span className={`badge ${conv.muted ? 'muted-badge' : ''}`}>{conv.unread_count > 99 ? '99+' : conv.unread_count}</span>}
                 </span>
               </span>
