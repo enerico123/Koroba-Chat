@@ -14,3 +14,14 @@ export const clearSession = () => {
   localStorage.removeItem('token')
   localStorage.removeItem('userId')
 }
+
+// Retour de Google en mode « redirection » : #google=<jeton>.<id> (ou ?google_error=…). Lu une fois puis effacé de l'adresse.
+export const consumeGoogleReturn = () => {
+  const params = new URLSearchParams(window.location.search)
+  const error = params.get('google_error')
+  const m = /^#google=(.+)\.(\d+)$/.exec(window.location.hash)
+  if (!m && !error) return null
+  window.history.replaceState(null, '', window.location.pathname)
+  if (error) return { error: error === 'csrf' ? 'Connexion Google interrompue, réessaie' : error }
+  return { token: decodeURIComponent(m[1]), userId: Number(m[2]) }
+}

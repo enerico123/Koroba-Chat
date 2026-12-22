@@ -25,6 +25,12 @@ const loginLimiter = rateLimit({
   skipSuccessfulRequests: true
 })
 
+// Connexion Google : seuls les jetons refusés comptent (30 / 15 min / IP)
+const googleLimiter = rateLimit({
+  ...options(15 * 60 * 1000, num(process.env.GOOGLE_RATE_MAX, 30), 'Trop de tentatives, réessaie dans 15 minutes'),
+  skipSuccessfulRequests: true
+})
+
 // Inscription : 10 comptes / heure / IP
 const registerLimiter = rateLimit(
   options(60 * 60 * 1000, num(process.env.REGISTER_RATE_MAX, 10), 'Trop d\'inscriptions depuis cette adresse, réessaie plus tard')
@@ -42,4 +48,4 @@ const createSocketLimiter = (max = 20, windowMs = 10 * 1000) => {
   }
 }
 
-module.exports = { apiLimiter, loginLimiter, registerLimiter, createSocketLimiter }
+module.exports = { apiLimiter, loginLimiter, googleLimiter, registerLimiter, createSocketLimiter }

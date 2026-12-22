@@ -60,11 +60,11 @@ const emitAck = (socket, event, payload) =>
   new Promise((resolve) => socket.emit(event, payload, resolve))
 
 before(async () => {
-  server = spawn(process.execPath, ['server.js'], {
+  server = spawn(process.execPath, ['--require', path.join(__dirname, 'helpers', 'mock-google.js'), 'server.js'], {
     cwd: path.join(__dirname, '..'),
     env: {
       ...process.env, PORT, DB_PATH: path.join(tmpDir, 'test.db'), JWT_SECRET: 'test-secret',
-      PUSH_LOG_FILE: path.join(tmpDir, 'push.log'), LOGIN_RATE_MAX: '5', REGISTER_RATE_MAX: '1000', API_RATE_MAX: '100000'
+      PUSH_LOG_FILE: path.join(tmpDir, 'push.log'), GOOGLE_CLIENT_ID: 'test-client-id.apps.googleusercontent.com', LOGIN_RATE_MAX: '5', REGISTER_RATE_MAX: '1000', API_RATE_MAX: '100000'
     }
   })
   await new Promise((resolve, reject) => {
@@ -783,4 +783,58 @@ test('photo de profil : JPEG uniquement, version, droits, temps réel', async ()
   assert.deepEqual(await gone, { userId: a.userId, v: null })
   assert.equal((await fetch(BASE + `/users/${a.userId}/avatar`, { headers: { Authorization: `Bearer ${b.token}` } })).status, 404)
   assert.equal((await put(a.token, jpeg).then(r => r.json())).avatar_v, 3)
+})
+
+test('connexion Google : jeton vérifié, création, liaison par email, refus', async () => {
+  const AUD = 'test-client-id.apps.googleusercontent.com'
+  const tok = (o = {}) => 'fake:' + JSON.stringify({ aud: AUD, sub: 'g-1', email: 'gina@gmail.com', email_verified: true, name: 'Gina Test', ...o })
+  const google = (credential) => call('POST', '/auth/google', { body: { credential } })
+
+  // Le frontend découvre l'identifiant client
+  assert.equal((await call('GET', '/auth/config')).data.googleClientId, AUD)
+
+  // Refus : jeton absent, mauvais format, mauvaise audience, expiré, email non vérifié
+  assert.equal((await google(undefined)).status, 400)
+  assert.equal((await google('pas-un-jeton-google-du-tout')).status, 401)
+  assert.equal((await google(tok({ aud: 'autre-appli' }))).status, 401)
+  assert.equal((await google(tok({ exp: 1000 }))).status, 401)
+  assert.equal((await google(tok({ email_verified: false }))).status, 401)
+
+  // Première connexion : compte créé, pseudo tiré du nom
+  const first = await google(tok())
+  assert.equal(first.status, 200)
+  assert.equal(first.data.username, 'Gina Test')
+  assert.equal((await call('GET', `/users/${first.data.userId}`, { token: first.data.token })).data.email, 'gina@gmail.com')
+
+  // Deuxième connexion : même compte (même si l'email Google a changé, le sub fait foi)
+  const again = await google(tok({ email: 'gina.new@gmail.com' }))
+  assert.equal(again.data.userId, first.data.userId)
+
+  // Pseudo déjà pris : suffixe ; compte existant avec le même email : on s'y relie
+  await register('Gina Test'.replace(' ', '_')) // autre pseudo, aucun conflit
+  const other = await google(tok({ sub: 'g-2', email: 'autre@gmail.com' }))
+  assert.equal(other.data.username, 'Gina Test2')
+  const pwd = await register('hugo')
+  const linked = await google(tok({ sub: 'g-3', email: 'HUGO@test.com', name: 'Hugo G' }))
+  assert.equal(linked.data.userId, pwd.userId)
+
+  // Mode redirection : le cookie CSRF doit correspondre au champ du formulaire
+  const redirect = (cookie, field, credential) => fetch(BASE + '/auth/google/redirect', {
+    method: 'POST', redirect: 'manual',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...(cookie ? { Cookie: 'g_csrf_token=' + cookie } : {}) },
+    body: new URLSearchParams({ credential, g_csrf_token: field }).toString()
+  })
+  const bad = await redirect('abc', 'xyz', tok())
+  assert.equal(bad.status, 303)
+  assert.match(bad.headers.get('location'), /google_error=csrf/)
+  const good = await redirect('abc', 'abc', tok())
+  assert.equal(good.status, 303)
+  // Même forme que celle lue par le frontend (le jeton de session contient des points)
+  const m = /^\/#google=(.+)\.(\d+)$/.exec(good.headers.get('location'))
+  assert.equal(Number(m[2]), first.data.userId)
+  assert.equal((await call('GET', '/conversations', { token: decodeURIComponent(m[1]) })).status, 200)
+  assert.match((await redirect('abc', 'abc', tok({ aud: 'x' }))).headers.get('location'), /google_error=/)
+
+  // Le jeton de session fonctionne comme un jeton normal
+  assert.equal((await call('GET', '/conversations', { token: first.data.token })).status, 200)
 })

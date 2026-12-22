@@ -4,6 +4,7 @@ const express = require('express')
 const cors = require('cors')
 const helmet = require('helmet')
 const { register, login } = require('./auth/auth')
+const { config: authConfig, googleLogin, googleRedirect } = require('./auth/google')
 const authMiddleware = require('./auth/middleware')
 const usersRoutes = require('./routes/users')
 const conversationsRoutes = require('./routes/conversations')
@@ -13,7 +14,7 @@ const messagesRoutes = require('./routes/messages')
 const pushRoutes = require('./routes/push')
 const http = require('http')
 const initSocket = require('./socket')
-const { apiLimiter, loginLimiter, registerLimiter } = require('./middleware/rateLimit')
+const { apiLimiter, loginLimiter, googleLimiter, registerLimiter } = require('./middleware/rateLimit')
 
 const app = express()
 const PORT = process.env.PORT || 3000
@@ -50,6 +51,9 @@ const inscriptionsOuvertes = (req, res, next) => {
 }
 app.post('/auth/register', inscriptionsOuvertes, registerLimiter, register)
 app.post('/auth/login', loginLimiter, login)
+app.get('/auth/config', authConfig)
+app.post('/auth/google', googleLimiter, googleLogin)
+app.post('/auth/google/redirect', express.urlencoded({ extended: false, limit: '10kb' }), googleLimiter, googleRedirect)
 
 // Routes users
 app.use('/users', authMiddleware, usersRoutes)
