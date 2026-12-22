@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Outil d'administration (mot de passe oublié, liste des comptes…). Installé dans /usr/local/bin/koroba-admin par update.sh.
+#   sudo koroba-admin list
+#   sudo koroba-admin reset-password malik
+set -euo pipefail
+[ "$(id -u)" -eq 0 ] || { echo "Lance avec sudo :  sudo koroba-admin $*" >&2; exit 1; }
+cd /opt/koroba-chat/backend
+exec runuser -u koroba -- env DB_PATH=/var/lib/koroba-chat/database.db DOTENV_CONFIG_QUIET=true node scripts/admin.js "$@"

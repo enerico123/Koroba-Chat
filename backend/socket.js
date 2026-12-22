@@ -36,6 +36,22 @@ const initSocket = (server, { corsOrigins = [] } = {}) => {
   // Au démarrage, personne n'est connecté (le serveur a pu être coupé brutalement)
   run('UPDATE users SET is_online = 0').catch(() => {})
 
+  // Sessions révoquées (mot de passe réinitialisé depuis le serveur, compte supprimé…) : les connexions déjà ouvertes
+  // sont fermées au plus tard à la prochaine vérification. Les nouvelles connexions sont contrôlées à l'entrée.
+  const checkSessions = async () => {
+    try {
+      const sockets = await io.fetchSockets()
+      if (sockets.length === 0) return
+      const ids = [...new Set(sockets.map(s => s.user.id))]
+      const rows = await all(`SELECT id, token_version FROM users WHERE id IN (${ids.map(() => '?').join(',')})`, ids)
+      const versions = new Map(rows.map(r => [r.id, r.token_version]))
+      sockets.forEach(s => { if (versions.get(s.user.id) !== s.user.tv) s.disconnect(true) })
+    } catch (err) {
+      console.error('Erreur vérification des sessions:', err.message)
+    }
+  }
+  setInterval(checkSessions, Number(process.env.SESSION_CHECK_MS) || 30 * 1000).unref()
+
   // Partie 2 : Middleware auth : vérification avant la connexion permanente
   io.use(async (socket, next) => {
     const token = socket.handshake.auth?.token

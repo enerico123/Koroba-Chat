@@ -113,6 +113,7 @@ fi
 
 # --- 8. Sauvegarde quotidienne de la base ---
 install -m 755 "$APP_DIR/deploy/backup.sh" /usr/local/bin/koroba-backup
+install -m 755 "$APP_DIR/deploy/koroba-admin" /usr/local/bin/koroba-admin
 echo "17 4 * * * root /usr/local/bin/koroba-backup >> /var/log/koroba-backup.log 2>&1" > /etc/cron.d/koroba-chat-backup
 chmod 644 /etc/cron.d/koroba-chat-backup
 
