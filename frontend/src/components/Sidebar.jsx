@@ -7,6 +7,7 @@ import { typingLabel } from '../hooks/useTyping'
 import Avatar from './Avatar'
 import NewChatModal from './NewChatModal'
 import NotificationsModal from './NotificationsModal'
+import InstallBanner from './InstallBanner'
 import { convTitle } from '../lib/conversation'
 import './Sidebar.css'
 
@@ -35,6 +36,8 @@ export default function Sidebar() {
           <LogOut size={18} />
         </button>
       </div>
+
+      <InstallBanner />
 
       <div className="sidebar-search">
         <Search size={15} />
