@@ -59,7 +59,7 @@ const login = (req, res) => {
   }
 
   // 1. Chercher le user en DB
-  db.get('SELECT * FROM users WHERE LOWER(email) = LOWER(?)', [email.trim()], async (err, user) => {
+  db.get('SELECT id, username, password FROM users WHERE LOWER(email) = LOWER(?)', [email.trim()], async (err, user) => {
     if (err) return res.status(500).json({ error: 'Erreur serveur' })
 
     // Même message si l'email n'existe pas ou si le mot de passe est faux :

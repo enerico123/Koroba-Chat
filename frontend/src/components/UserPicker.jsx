@@ -36,7 +36,7 @@ export default function UserPicker({ onPick, excludeIds = [], selectedIds = [] }
   const row = (user) => (
     <button key={user.id} type="button" className={`picker-row ${selected.has(user.id) ? 'selected' : ''}`}
             onClick={() => onPick(user)}>
-      <Avatar name={user.username} size={34} />
+      <Avatar name={user.username} userId={user.id} version={user.avatar_v} size={34} />
       <span className="picker-name">{user.username}</span>
       {selected.has(user.id) && <Check size={18} />}
     </button>

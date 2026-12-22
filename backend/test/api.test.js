@@ -738,3 +738,49 @@ test('notifications push : abonnement, envoi seulement si l\'appli n\'est pas vi
   await send('cinquième')
   assert.deepEqual(sent().slice(before).map(s => s.user_id), [c.userId])
 })
+
+test('photo de profil : JPEG uniquement, version, droits, temps réel', async () => {
+  const a = await register('av_a')
+  const b = await register('av_b')
+  const conv = (await call('POST', '/conversations', { token: a.token, body: { name: 'photos', members: [b.userId] } })).data
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(500, 7), Buffer.from([0xff, 0xd9])])
+  const put = (token, body, type = 'image/jpeg') =>
+    fetch(BASE + '/users/me/avatar', { method: 'PUT', headers: { Authorization: `Bearer ${token}`, 'Content-Type': type }, body })
+
+  // Sans photo : 404, et pas de version
+  assert.equal((await fetch(BASE + `/users/${a.userId}/avatar`, { headers: { Authorization: `Bearer ${b.token}` } })).status, 404)
+  assert.equal((await call('GET', `/users/${a.userId}`, { token: b.token })).data.avatar_v, null)
+
+  // Refus : pas connecté, mauvais type, mauvaise signature, trop lourd
+  assert.equal((await put('nope', jpeg)).status, 401)
+  assert.equal((await put(a.token, jpeg, 'image/png')).status, 400)
+  assert.equal((await put(a.token, Buffer.from('<script>alert(1)</script>'))).status, 400)
+  assert.equal((await put(a.token, Buffer.concat([jpeg, Buffer.alloc(120 * 1024)]))).status, 413)
+
+  // Envoi : B reçoit l'événement, tout le monde voit la nouvelle version
+  const sb = await connect(b.token)
+  const evt = waitFor(sb, 'avatar_updated')
+  const ok = await put(a.token, jpeg)
+  assert.equal(ok.status, 200)
+  const { avatar_v } = await ok.json()
+  assert.equal(avatar_v, 1)
+  assert.deepEqual(await evt, { userId: a.userId, v: 1 })
+
+  const img = await fetch(BASE + `/users/${a.userId}/avatar?v=1`, { headers: { Authorization: `Bearer ${b.token}` } })
+  assert.equal(img.status, 200)
+  assert.equal(img.headers.get('content-type'), 'image/jpeg')
+  assert.deepEqual(Buffer.from(await img.arrayBuffer()), jpeg)
+  assert.equal((await fetch(BASE + `/users/${a.userId}/avatar`)).status, 401)
+
+  assert.equal((await call('GET', `/users/${a.userId}`, { token: b.token })).data.avatar_v, 1)
+  const members = (await call('GET', `/conversations/${conv.id}/members`, { token: b.token })).data
+  assert.equal(members.find(m => m.id === a.userId).avatar_v, 1)
+  assert.equal(members.find(m => m.id === b.userId).avatar_v, null)
+
+  // Retrait : la version change, l'image disparaît ; on ne touche qu'à SA photo (il n'existe pas de route pour celle d'un autre)
+  const gone = waitFor(sb, 'avatar_updated')
+  assert.equal((await call('DELETE', '/users/me/avatar', { token: a.token })).status, 200)
+  assert.deepEqual(await gone, { userId: a.userId, v: null })
+  assert.equal((await fetch(BASE + `/users/${a.userId}/avatar`, { headers: { Authorization: `Bearer ${b.token}` } })).status, 404)
+  assert.equal((await put(a.token, jpeg).then(r => r.json())).avatar_v, 3)
+})

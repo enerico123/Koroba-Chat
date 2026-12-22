@@ -1,7 +1,50 @@
 const express = require('express')
 const router = express.Router()
 const db = require('../database')
+const { run } = require('../services/db')
 const { parseId, cleanUsername } = require('../services/validate')
+const { MAX_BYTES, avatarV, isJpeg, setAvatar, getAvatar, announceAvatar } = require('../services/avatars')
+
+// PUT /users/me/avatar — corps = image JPEG (le client la redimensionne). Doit rester AVANT les routes /:id
+router.put('/me/avatar', express.raw({ type: 'image/jpeg', limit: MAX_BYTES }), async (req, res) => {
+  if (!isJpeg(req.body)) return res.status(400).json({ error: 'Image JPEG invalide ou trop lourde (100 Ko max)' })
+  try {
+    const v = await setAvatar(req.user.id, req.body)
+    announceAvatar(req.app.get('io'), req.user.id, v).catch(() => {})
+    res.json({ avatar_v: v })
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ error: 'Erreur serveur' })
+  }
+})
+
+// DELETE /users/me/avatar — retirer ma photo
+router.delete('/me/avatar', async (req, res) => {
+  try {
+    await run('UPDATE users SET avatar = NULL, avatar_v = avatar_v + 1 WHERE id = ?', [req.user.id])
+    announceAvatar(req.app.get('io'), req.user.id, null).catch(() => {})
+    res.json({ avatar_v: null })
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ error: 'Erreur serveur' })
+  }
+})
+
+// GET /users/:id/avatar — l'image (connexion requise ; l'URL porte ?v=… pour le cache)
+router.get('/:id/avatar', async (req, res) => {
+  const id = parseId(req.params.id)
+  if (!id) return res.status(400).json({ error: 'Id invalide' })
+  try {
+    const row = await getAvatar(id)
+    if (!row?.avatar) return res.status(404).json({ error: 'Pas de photo' })
+    res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=31536000, immutable', 'Content-Security-Policy': "default-src 'none'" })
+    res.send(row.avatar)
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ error: 'Erreur serveur' })
+  }
+})
+
 
 // GET /users?search=pseudo — trouve un user par pseudo exact (null si introuvable)
 router.get('/', (req, res) => {
@@ -10,7 +53,7 @@ router.get('/', (req, res) => {
   if (typeof search !== 'string' || !search.trim()) return res.json([])
 
   db.get(
-    'SELECT id, username FROM users WHERE LOWER(username) = LOWER(?)',
+    'SELECT id, username, ' + avatarV('users') + ' AS avatar_v FROM users WHERE LOWER(username) = LOWER(?)',
     [search.trim()],
     (err, user) => {
       if (err) return res.status(500).json({ error: 'Erreur serveur' })
@@ -23,7 +66,7 @@ router.get('/', (req, res) => {
 // GET /users/contacts — les gens avec qui je partage au moins une conversation
 router.get('/contacts', (req, res) => {
   db.all(
-    `SELECT DISTINCT u.id, u.username
+    `SELECT DISTINCT u.id, u.username, ${avatarV('u')} AS avatar_v
      FROM conversation_members me
      JOIN conversation_members other ON other.conversation_id = me.conversation_id AND other.user_id != me.user_id
      JOIN users u ON u.id = other.user_id
@@ -44,8 +87,8 @@ router.get('/:id', (req, res) => {
 
   const isSelf = id === req.user.id
   const columns = isSelf
-    ? 'id, username, email, created_at, is_online'
-    : 'id, username, created_at, is_online'
+    ? 'id, username, email, created_at, is_online, ' + avatarV('users') + ' AS avatar_v'
+    : 'id, username, created_at, is_online, ' + avatarV('users') + ' AS avatar_v'
 
   db.get(`SELECT ${columns} FROM users WHERE id = ?`, [id], (err, user) => {
     if (err) return res.status(500).json({ error: 'Erreur serveur' })

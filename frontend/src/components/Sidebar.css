@@ -30,3 +30,5 @@
 }
 
 .conv-preview.typing, .conv-item.unread .conv-preview.typing { color: var(--accent); font-style: italic; font-weight: 500; }
+.avatar-btn { display: inline-flex; border-radius: 50%; padding: 0; }
+.avatar-btn:hover { opacity: .85; }
