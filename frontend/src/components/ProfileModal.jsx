@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Camera, Trash2 } from 'lucide-react'
+import { Camera, LogOut, Trash2 } from 'lucide-react'
 import Modal from './Modal'
 import Avatar from './Avatar'
 import { useApp } from '../state/AppContext'
@@ -8,7 +8,7 @@ import ThemeSwitch from './ThemeSwitch'
 import './ProfileModal.css'
 
 export default function ProfileModal({ onClose }) {
-  const { api, me, setMe, avatarVersions, setAvatarVersion, refreshToken } = useApp()
+  const { api, me, setMe, avatarVersions, setAvatarVersion, refreshToken, onLogout } = useApp()
   const input = useRef(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -138,6 +138,12 @@ export default function ProfileModal({ onClose }) {
         {pwMsg && <p className={pwMsg.ok ? 'ok-text' : 'error-text'}>{pwMsg.text}</p>}
         <p className="muted small">Tous tes autres appareils seront déconnectés.</p>
       </form>
+
+      <section className="profile-section">
+        <button type="button" className="btn btn-danger profile-logout" onClick={onLogout}>
+          <LogOut size={16} /> Se déconnecter
+        </button>
+      </section>
     </Modal>
   )
 }
