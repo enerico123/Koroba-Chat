@@ -64,7 +64,7 @@ before(async () => {
     cwd: path.join(__dirname, '..'),
     env: {
       ...process.env, PORT, DB_PATH: path.join(tmpDir, 'test.db'), JWT_SECRET: 'test-secret',
-      LOGIN_RATE_MAX: '5', REGISTER_RATE_MAX: '1000', API_RATE_MAX: '100000'
+      PUSH_LOG_FILE: path.join(tmpDir, 'push.log'), LOGIN_RATE_MAX: '5', REGISTER_RATE_MAX: '1000', API_RATE_MAX: '100000'
     }
   })
   await new Promise((resolve, reject) => {
@@ -674,4 +674,67 @@ test('recherche : littérale, limitée aux conversations dont on est membre', as
   const msgs = (await call('GET', `/messages/${g1.id}`, { token: a.token })).data.messages
   await call('DELETE', `/messages/${msgs.find(m => m.content === 'un_deux').id}`, { token: a.token })
   assert.equal((await search(a.token, 'un_deux')).data.results.length, 0)
+})
+
+test('notifications push : abonnement, envoi seulement si l\'appli n\'est pas visible', async () => {
+  const a = await register('push_a')
+  const b = await register('push_b')
+  const c = await register('push_c')
+  const conv = (await call('POST', '/conversations', { token: a.token, body: { name: 'notifs', members: [b.userId, c.userId] } })).data
+  const logFile = path.join(tmpDir, 'push.log')
+  const sent = () => (fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse) : [])
+  const pause = (ms) => new Promise(r => setTimeout(r, ms))
+
+  // Clé publique, abonnement : il faut être connecté et envoyer des données valides
+  assert.equal((await call('GET', '/push/key')).status, 401)
+  const key = await call('GET', '/push/key', { token: b.token })
+  assert.equal(key.status, 200)
+  assert.ok(key.data.publicKey.length > 40)
+  assert.equal((await call('GET', '/push/key', { token: a.token })).data.publicKey, key.data.publicKey)
+
+  const sub = (n) => ({ endpoint: `https://push.example.com/${n}`, keys: { p256dh: 'k1', auth: 'k2' } })
+  assert.equal((await call('POST', '/push/subscribe', { token: b.token, body: { endpoint: 'http://x.com/a', keys: { p256dh: 'a', auth: 'b' } } })).status, 400)
+  assert.equal((await call('POST', '/push/subscribe', { token: b.token, body: { endpoint: 'https://x.com/a' } })).status, 400)
+  assert.equal((await call('POST', '/push/subscribe', { token: b.token, body: sub('b-phone') })).status, 201)
+  assert.equal((await call('POST', '/push/subscribe', { token: c.token, body: sub('c-phone') })).status, 201)
+  assert.equal((await call('POST', '/push/subscribe', { token: a.token, body: sub('a-phone') })).status, 201)
+
+  assert.equal((await call('POST', '/push/test', { token: a.token })).status, 200)
+  await pause(200)
+  assert.deepEqual(sent().map(s => s.user_id), [a.userId])
+  fs.writeFileSync(logFile, '')
+
+  const sa = await connect(a.token)
+  const send = async (content) => { await emitAck(sa, 'send_message', { conversationId: conv.id, content }); await pause(300) }
+
+  // B et C hors ligne : ils sont notifiés, pas l'expéditeur
+  await send('salut tout le monde')
+  let got = sent()
+  assert.deepEqual(got.map(s => s.user_id).sort(), [b.userId, c.userId].sort())
+  assert.equal(got[0].payload.title, 'notifs')
+  assert.equal(got[0].payload.body, 'push_a : salut tout le monde')
+  assert.equal(got[0].payload.conversationId, conv.id)
+
+  // B connecté et visible : plus de notification pour B, mais toujours pour C
+  const sb = await connect(b.token)
+  sb.emit('visibility', true)
+  await pause(150)
+  await send('deuxième')
+  got = sent().slice(2)
+  assert.deepEqual(got.map(s => s.user_id), [c.userId])
+
+  // B passe en arrière-plan : il est notifié de nouveau
+  sb.emit('visibility', false)
+  await pause(150)
+  await send('troisième')
+  assert.deepEqual(sent().slice(3).map(s => s.user_id).sort(), [b.userId, c.userId].sort())
+
+  // Désabonnement : seul le propriétaire peut retirer son abonnement
+  await call('POST', '/push/unsubscribe', { token: a.token, body: { endpoint: sub('b-phone').endpoint } })
+  await send('quatrième')
+  assert.ok(sent().slice(5).some(s => s.user_id === b.userId))
+  await call('POST', '/push/unsubscribe', { token: b.token, body: { endpoint: sub('b-phone').endpoint } })
+  const before = sent().length
+  await send('cinquième')
+  assert.deepEqual(sent().slice(before).map(s => s.user_id), [c.userId])
 })

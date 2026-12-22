@@ -5,6 +5,7 @@ const { createMessage, editMessage, deleteMessage, getMessagePage } = require('.
 const { convRoom } = require('../services/rooms')
 const { parseId } = require('../services/validate')
 const { toggleReaction } = require('../services/reactions')
+const { notifyNewMessage } = require('../services/notify')
 
 // GET /messages/:conversationId?limit=50&before=ID | after=ID | around=ID -> une page de l'historique (réservé aux membres)
 router.get('/:conversationId', async (req, res) => {
@@ -42,6 +43,7 @@ router.post('/', async (req, res) => {
     })
 
     req.app.get('io').to(convRoom(message.conversationId)).emit('new_message', message)
+    notifyNewMessage(req.app.get('io'), message)
     res.status(201).json(message)
   } catch (err) {
     fail(res, err)
