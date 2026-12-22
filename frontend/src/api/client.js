@@ -11,13 +11,16 @@ export class ApiError extends Error {
 // Petit client HTTP : ajoute le token, parse le JSON, lève une ApiError lisible.
 // onUnauthorized est appelé si le serveur répond 401 (token expiré ou invalide) → retour à l'écran de connexion.
 export const createApi = ({ getToken, onUnauthorized } = {}) => {
-  const request = async (method, path, { body, form, signal, as = 'json' } = {}) => {
+  const request = async (method, path, { body, form, raw, signal, as = 'json' } = {}) => {
     const headers = {}
     const token = getToken?.()
     if (token) headers.Authorization = `Bearer ${token}`
 
     let payload
-    if (form) {
+    if (raw) {
+      headers['Content-Type'] = raw // corps binaire (ex: image) ; body contient le Blob
+      payload = body
+    } else if (form) {
       payload = form // FormData : le navigateur règle le Content-Type tout seul
     } else if (body !== undefined) {
       headers['Content-Type'] = 'application/json'

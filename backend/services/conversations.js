@@ -1,4 +1,5 @@
 const { get, all, run } = require('./db')
+const { avatarV } = require('./avatars')
 
 // Colonnes communes : conversation + état du user courant (non lus, dernier message)
 const SELECT_CONVERSATIONS = `
@@ -10,7 +11,7 @@ const SELECT_CONVERSATIONS = `
               AND m.sender_id != @me AND m.is_deleted = 0 AND m.type != 'system') AS unread_count,
          lm.id AS lm_id, substr(lm.content, 1, 140) AS lm_content, lm.created_at AS lm_created_at,
          lm.sender_id AS lm_sender_id, lm.is_deleted AS lm_deleted, lm.type AS lm_type, lu.username AS lm_username,
-         ou.id AS ou_id, ou.username AS ou_username, ou.last_seen AS ou_last_seen
+         ou.id AS ou_id, ou.username AS ou_username, ou.last_seen AS ou_last_seen, ${avatarV('ou')} AS ou_avatar_v
   FROM conversations c
   JOIN conversation_members cm ON cm.conversation_id = c.id AND cm.user_id = @me
   LEFT JOIN messages lm ON lm.id = (SELECT MAX(id) FROM messages WHERE conversation_id = c.id)
@@ -29,7 +30,7 @@ const shape = (row) => ({
   last_read_message_id: row.last_read_message_id,
   unread_count: row.unread_count,
   // Discussion privée : l'autre personne (le nom de la conversation est alors son pseudo)
-  other_user: row.ou_id ? { id: row.ou_id, username: row.ou_username, last_seen: row.ou_last_seen } : null,
+  other_user: row.ou_id ? { id: row.ou_id, username: row.ou_username, last_seen: row.ou_last_seen, avatar_v: row.ou_avatar_v } : null,
   member_ids: row.member_ids ? row.member_ids.split(',').map(Number) : [],
   last_message: row.lm_id
     ? {

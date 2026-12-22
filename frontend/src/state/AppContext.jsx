@@ -34,6 +34,15 @@ export function AppProvider({ session, onLogout, children }) {
     setFocusTarget({ conversationId, messageId, nonce: Date.now() })
   }, [setActiveId])
   const clearFocusTarget = useCallback(() => setFocusTarget(null), [])
+  // Versions des photos de profil reçues en direct (userId → version | null) ; prennent le dessus sur celles de l'API
+  const [avatarVersions, setAvatarVersions] = useState({})
+  const setAvatarVersion = useCallback((id, v) => setAvatarVersions(prev => ({ ...prev, [id]: v })), [])
+  useEffect(() => {
+    if (!socket) return
+    const onAvatar = ({ userId, v }) => setAvatarVersion(userId, v)
+    socket.on('avatar_updated', onAvatar)
+    return () => socket.off('avatar_updated', onAvatar)
+  }, [socket, setAvatarVersion])
   const typing = useTyping(socket)
   const pageActive = usePageActive()
   useAlerts({ socket, conversations: conversationsState.conversations, activeId: conversationsState.activeId, meId: session.userId, pageActive })
@@ -65,8 +74,8 @@ export function AppProvider({ session, onLogout, children }) {
   }, [api, session.userId])
 
   const value = useMemo(
-    () => ({ api, socket, connected, me, setMe, onLogout: logout, presence, focusTarget, openMessage, clearFocusTarget, ...typing, ...conversationsState }),
-    [api, socket, connected, me, logout, presence, focusTarget, openMessage, clearFocusTarget, typing, conversationsState]
+    () => ({ api, socket, connected, me, setMe, onLogout: logout, avatarVersions, setAvatarVersion, presence, focusTarget, openMessage, clearFocusTarget, ...typing, ...conversationsState }),
+    [api, socket, connected, me, logout, avatarVersions, setAvatarVersion, presence, focusTarget, openMessage, clearFocusTarget, typing, conversationsState]
   )
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>

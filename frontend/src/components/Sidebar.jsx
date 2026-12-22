@@ -8,6 +8,7 @@ import Avatar from './Avatar'
 import NewChatModal from './NewChatModal'
 import NotificationsModal from './NotificationsModal'
 import InstallBanner from './InstallBanner'
+import ProfileModal from './ProfileModal'
 import { convTitle } from '../lib/conversation'
 import './Sidebar.css'
 
@@ -15,6 +16,7 @@ export default function Sidebar() {
   const { me, conversations, activeId, setActiveId, onLogout, loaded, typingNames, presence } = useApp()
   const [showNew, setShowNew] = useState(false)
   const [showNotifs, setShowNotifs] = useState(false)
+  const [showProfile, setShowProfile] = useState(false)
   const [filter, setFilter] = useState('')
 
   const shown = filter.trim()
@@ -24,7 +26,9 @@ export default function Sidebar() {
   return (
     <aside className="sidebar">
       <div className="sidebar-header">
-        <Avatar name={me.username || '?'} size={38} />
+        <button className="avatar-btn" onClick={() => setShowProfile(true)} aria-label="Mon profil" title="Mon profil">
+          <Avatar name={me.username || '?'} userId={me.id} version={me.avatar_v} size={38} />
+        </button>
         <span className="sidebar-username">{me.username}</span>
         <button className="icon-btn" onClick={() => setShowNew(true)} aria-label="Nouvelle discussion" title="Nouvelle discussion">
           <SquarePen size={18} />
@@ -55,7 +59,7 @@ export default function Sidebar() {
           return (
             <button key={conv.id} className={`conv-item ${conv.id === activeId ? 'active' : ''} ${unread ? 'unread' : ''}`}
                     onClick={() => setActiveId(conv.id)}>
-              <Avatar name={convTitle(conv)} size={46}
+              <Avatar name={convTitle(conv)} userId={conv.other_user?.id} version={conv.other_user?.avatar_v} size={46}
                       online={conv.other_user ? presence.online.has(conv.other_user.id) : undefined} />
               <span className="conv-main">
                 <span className="conv-top">
@@ -73,6 +77,7 @@ export default function Sidebar() {
       </div>
       {showNew && <NewChatModal onClose={() => setShowNew(false)} />}
       {showNotifs && <NotificationsModal onClose={() => setShowNotifs(false)} />}
+      {showProfile && <ProfileModal onClose={() => setShowProfile(false)} />}
     </aside>
   )
 }

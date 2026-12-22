@@ -7,6 +7,7 @@ const { convRoom, connectMember, disconnectMember } = require('../services/rooms
 const { createSystemMessage } = require('../services/messages')
 const { parseId } = require('../services/validate')
 const presence = require('../services/presence')
+const { avatarV } = require('../services/avatars')
 
 // Charge le contexte de la requête : la conversation et MON rôle.
 // Répond directement (et renvoie null) si la conversation est invalide ou si je n'en suis pas membre.
@@ -57,7 +58,7 @@ router.get('/', async (req, res) => {
     if (!ctx) return
 
     const rows = await all(
-      `SELECT u.id, u.username, u.last_seen, cm.is_admin, cm.joined_at, cm.last_read_message_id
+      `SELECT u.id, u.username, u.last_seen, ${avatarV()} AS avatar_v, cm.is_admin, cm.joined_at, cm.last_read_message_id
        FROM conversation_members cm JOIN users u ON u.id = cm.user_id
        WHERE cm.conversation_id = ?
        ORDER BY cm.is_admin DESC, LOWER(u.username)`,
@@ -66,6 +67,7 @@ router.get('/', async (req, res) => {
     res.json(rows.map(r => ({
       id: r.id,
       username: r.username,
+      avatar_v: r.avatar_v,
       is_admin: !!r.is_admin,
       is_creator: r.id === ctx.createdBy,
       joined_at: r.joined_at,

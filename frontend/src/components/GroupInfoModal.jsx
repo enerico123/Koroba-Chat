@@ -63,7 +63,7 @@ export default function GroupInfoModal({ conversation, onClose }) {
       <div className="members">
         {(members || []).map((m) => (
           <div key={m.id} className="member-row">
-            <Avatar name={m.username} size={38} online={m.id === me.id || presence.online.has(m.id)} />
+            <Avatar name={m.username} userId={m.id} version={m.avatar_v} size={38} online={m.id === me.id || presence.online.has(m.id)} />
             <div className="member-main">
               <span className="member-name">
                 {m.username}{m.id === me.id && <span className="muted"> (vous)</span>}
