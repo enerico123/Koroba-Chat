@@ -2,6 +2,7 @@ const db = require('../database')
 const { hashPassword, comparePassword } = require('./hash')
 const { generateToken } = require('./jwt')
 const { cleanUsername, cleanEmail, isValidPassword } = require('../services/validate')
+const { sendVerificationQuietly } = require('./email')
 
 // Inscription
 const register = (req, res) => {
@@ -41,6 +42,7 @@ const register = (req, res) => {
           }
 
           // 4. Générer le token
+          sendVerificationQuietly({ id: this.lastID, username, email }) // mail de confirmation (si les emails sont activés)
           const token = generateToken({ id: this.lastID, username })
           res.status(201).json({ token, userId: this.lastID, username })
         }

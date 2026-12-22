@@ -139,7 +139,7 @@ router.get('/:id', (req, res) => {
 
   const isSelf = id === req.user.id
   const columns = isSelf
-    ? 'id, username, email, created_at, is_online, password_set, (google_sub IS NOT NULL) AS google_linked, ' + avatarV('users') + ' AS avatar_v'
+    ? 'id, username, email, created_at, is_online, password_set, email_verified, (google_sub IS NOT NULL) AS google_linked, ' + avatarV('users') + ' AS avatar_v'
     : 'id, username, created_at, is_online, ' + avatarV('users') + ' AS avatar_v'
 
   db.get(`SELECT ${columns} FROM users WHERE id = ?`, [id], (err, user) => {

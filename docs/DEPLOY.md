@@ -62,6 +62,7 @@ Fichier `/opt/koroba-chat/backend/.env` (puis `sudo systemctl restart koroba-cha
 | `JWT_SECRET` | Secret des tokens (généré à l'installation). **Ne le change pas** sans accepter que tout le monde soit déconnecté. |
 | `ALLOW_REGISTRATION=false` | Ferme les inscriptions, y compris la création de compte par Google (utile une fois que tes amis ont leur compte) |
 | `GOOGLE_CLIENT_ID` | Active la connexion Google ([GOOGLE.md](GOOGLE.md)) |
+| `APP_URL`, `SMTP_*`, `MAIL_FROM` | Emails : mot de passe oublié et confirmation ([EMAIL.md](EMAIL.md)) |
 | `ATTACHMENTS_MAX_MB` | Place maximale des photos des discussions (5120 = 5 Go par défaut) |
 | `LOGIN_RATE_MAX`, `REGISTER_RATE_MAX`, `API_RATE_MAX` | Limites anti-abus par IP |
 | `CORS_ORIGIN` | Inutile tant que tout passe par le même domaine |

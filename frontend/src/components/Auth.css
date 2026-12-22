@@ -17,3 +17,5 @@
 .auth-or { display: flex; align-items: center; gap: 10px; color: var(--text-muted); font-size: 12px; margin: 2px 0; }
 .auth-or::before, .auth-or::after { content: ''; flex: 1; height: 1px; background: var(--border); }
 .google-btn { display: flex; justify-content: center; min-height: 44px; }
+.auth-forgot { align-self: flex-end; margin: -4px 2px 0; padding: 2px 0; font-size: 13px; color: var(--accent); }
+.auth-forgot:hover { text-decoration: underline; }

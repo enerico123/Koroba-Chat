@@ -21,6 +21,8 @@ Elle se connecte, puis change son mot de passe dans **Profil → Mot de passe**.
 > Si `koroba-admin` n'existe pas encore sur le serveur, il est installé au prochain déploiement
 > (ou : `sudo install -m 755 /opt/koroba-chat/deploy/koroba-admin /usr/local/bin/koroba-admin`).
 
+Si les emails sont activés ([EMAIL.md](EMAIL.md)), les gens peuvent aussi le faire eux-mêmes avec « Mot de passe oublié ? » ; cette commande reste le secours.
+
 ## Place prise par les photos
 
 ```bash

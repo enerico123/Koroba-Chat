@@ -6,6 +6,8 @@ const helmet = require('helmet')
 const { register, login } = require('./auth/auth')
 const { config: authConfig, googleLogin, googleRedirect } = require('./auth/google')
 const authMiddleware = require('./auth/middleware')
+const { forgot, reset, verify, resendVerification } = require('./auth/email')
+const mailer = require('./services/mailer')
 const usersRoutes = require('./routes/users')
 const conversationsRoutes = require('./routes/conversations')
 const membersRoutes = require('./routes/members')
@@ -16,7 +18,7 @@ const attachmentsRoutes = require('./routes/attachments')
 const { startCleanup } = require('./services/attachments')
 const http = require('http')
 const initSocket = require('./socket')
-const { apiLimiter, loginLimiter, googleLimiter, registerLimiter } = require('./middleware/rateLimit')
+const { apiLimiter, loginLimiter, googleLimiter, registerLimiter, passwordLimiter, forgotLimiter } = require('./middleware/rateLimit')
 
 const app = express()
 const PORT = process.env.PORT || 3000
@@ -54,6 +56,10 @@ const inscriptionsOuvertes = (req, res, next) => {
 app.post('/auth/register', inscriptionsOuvertes, registerLimiter, register)
 app.post('/auth/login', loginLimiter, login)
 app.get('/auth/config', authConfig)
+app.post('/auth/forgot', forgotLimiter, forgot)
+app.post('/auth/reset', passwordLimiter, reset)
+app.post('/auth/verify', passwordLimiter, verify)
+app.post('/auth/resend-verification', authMiddleware, resendVerification)
 app.post('/auth/google', googleLimiter, googleLogin)
 app.post('/auth/google/redirect', express.urlencoded({ extended: false, limit: '10kb' }), googleLimiter, googleRedirect)
 
@@ -92,6 +98,7 @@ db.ready
   .then(() => {
     server.listen(PORT, HOST, () => {
       console.log(`Serveur lancé sur http://${HOST || 'localhost'}:${PORT}`)
+      console.log(mailer.describe())
       startCleanup() // photos : quota et envois abandonnés
     })
   })
