@@ -962,3 +962,42 @@ test('administration : mot de passe oublié (script serveur) et déconnexion des
   assert.equal(admin('reset-password', String(u.userId), '--password', 'choisi-par-admin').status, 0)
   assert.equal(await bcrypt.compare('choisi-par-admin', await hashOf(u.userId)), true)
 })
+
+test('envoi fiable : un message renvoyé (même clientId) n\'est enregistré et diffusé qu\'une fois', async () => {
+  const a = await register('fiab_a')
+  const b = await register('fiab_b')
+  const conv = (await call('POST', '/conversations', { token: a.token, body: { name: 'fiable', members: [b.userId] } })).data
+  const sa = await connect(a.token)
+  const sb = await connect(b.token)
+  const got = []
+  sb.on('new_message', (m) => got.push(m))
+  const pause = (ms) => new Promise(r => setTimeout(r, ms))
+
+  const first = await emitAck(sa, 'send_message', { conversationId: conv.id, content: 'une fois', clientId: 'abc-12345-xyz' })
+  assert.equal(first.ok, true)
+  assert.equal(first.message.client_id, 'abc-12345-xyz')
+  // Même message renvoyé (ex : l'ack s'est perdu) : même message, pas de 2e diffusion
+  const again = await emitAck(sa, 'send_message', { conversationId: conv.id, content: 'une fois', clientId: 'abc-12345-xyz' })
+  assert.equal(again.ok, true)
+  assert.equal(again.message.id, first.message.id)
+  // Renvois simultanés : un seul gagne
+  const [r1, r2, r3] = await Promise.all([1, 2, 3].map(() => emitAck(sa, 'send_message', { conversationId: conv.id, content: 'course', clientId: 'race-000-1111' })))
+  assert.equal(new Set([r1.message.id, r2.message.id, r3.message.id]).size, 1)
+  // Par HTTP : 201 la 1re fois, 200 ensuite
+  const h1 = await call('POST', '/messages', { token: a.token, body: { conversationId: conv.id, content: 'http', clientId: 'http-0000-aaaa' } })
+  const h2 = await call('POST', '/messages', { token: a.token, body: { conversationId: conv.id, content: 'http', clientId: 'http-0000-aaaa' } })
+  assert.deepEqual([h1.status, h2.status, h1.data.id === h2.data.id], [201, 200, true])
+  // Le clientId est propre à chaque auteur ; un clientId invalide est simplement ignoré
+  const other = await call('POST', '/messages', { token: b.token, body: { conversationId: conv.id, content: 'autre', clientId: 'http-0000-aaaa' } })
+  assert.equal(other.status, 201)
+  const bad1 = await call('POST', '/messages', { token: a.token, body: { conversationId: conv.id, content: 'x', clientId: '<script>' } })
+  const bad2 = await call('POST', '/messages', { token: a.token, body: { conversationId: conv.id, content: 'y', clientId: '<script>' } })
+  assert.deepEqual([bad1.status, bad2.status, bad1.data.id !== bad2.data.id], [201, 201, true])
+
+  await pause(300)
+  assert.equal(got.filter(m => m.content === 'une fois').length, 1)
+  assert.equal(got.filter(m => m.content === 'course').length, 1)
+  assert.equal(got.filter(m => m.content === 'http').length, 1)
+  const history = (await call('GET', `/messages/${conv.id}?limit=100`, { token: b.token })).data.messages
+  assert.equal(history.filter(m => m.content === 'une fois').length, 1)
+})

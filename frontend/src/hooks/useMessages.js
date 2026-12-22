@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../state/AppContext'
 
 const PAGE = 50
@@ -10,7 +10,7 @@ const PAGE = 50
 // sur un résultat de recherche) : hasMoreAfter vaut alors true et les nouveaux messages ne sont pas
 // ajoutés à la volée (ça créerait un trou) — on les charge en descendant, ou via "Revenir en bas".
 export const useMessages = (conversationId) => {
-  const { api, socket } = useApp()
+  const { api, socket, me, outbox, enqueue, subscribeDelivered } = useApp()
   const [messages, setMessages] = useState([])
   const [hasMoreBefore, setHasMoreBefore] = useState(false)
   const [hasMoreAfter, setHasMoreAfter] = useState(false)
@@ -99,6 +99,11 @@ export const useMessages = (conversationId) => {
     if (!socket || !conversationId) return
     const here = (id) => Number(id) === Number(conversationId)
 
+    const unsubscribe = subscribeDelivered((message) => {
+      if (!here(message.conversationId) || ref.current.hasMoreAfter) return
+      setMessages(prev => (prev.some(m => m.id === message.id) ? prev : [...prev, message]))
+    })
+
     const onNewMessage = (message) => {
       if (!here(message.conversationId)) return
       if (ref.current.hasMoreAfter) return // on n'est pas en bas : il sera chargé en descendant
@@ -158,6 +163,7 @@ export const useMessages = (conversationId) => {
     socket.on('reaction_updated', onReaction)
     socket.on('connect', onReconnect)
     return () => {
+      unsubscribe()
       socket.off('profile_updated', onProfile)
       socket.off('new_message', onNewMessage)
       socket.off('message_updated', onUpdated)
@@ -165,15 +171,27 @@ export const useMessages = (conversationId) => {
       socket.off('reaction_updated', onReaction)
       socket.off('connect', onReconnect)
     }
-  }, [socket, conversationId, loadNewer, loadLatest])
+  }, [socket, conversationId, loadNewer, loadLatest, subscribeDelivered])
 
-  // Renvoie { ok, error }
-  const send = useCallback((content, replyTo = null) => new Promise((resolve) => {
-    if (!socket) return resolve({ ok: false, error: 'Hors ligne' })
-    socket.emit('send_message', { conversationId, content, replyTo }, (reply) => {
-      resolve(reply?.ok ? { ok: true } : { ok: false, error: reply?.error || "Le message n'a pas pu être envoyé" })
-    })
-  }), [socket, conversationId])
+  // Envoi : le message s'affiche tout de suite (« envoi… ») et part via la file d'attente (voir useOutbox)
+  const send = useCallback(async (content, replyTo = null) => {
+    enqueue({ conversationId, content, replyTo })
+    return { ok: true }
+  }, [enqueue, conversationId])
+
+  // Liste affichée = messages du serveur + messages en cours d'envoi (pas ceux déjà arrivés du serveur : même client_id)
+  const shown = useMemo(() => {
+    if (hasMoreAfter) return messages
+    const pending = outbox
+      .filter(o => o.conversationId === conversationId && !messages.some(m => m.client_id === o.clientId))
+      .map(o => ({
+        id: `local-${o.clientId}`, local: true, clientId: o.clientId, status: o.status, error: o.error,
+        conversationId: o.conversationId, type: 'text', sender_id: me.id, username: me.username,
+        content: o.content, created_at: o.createdAt, edited_at: null, is_deleted: false, reactions: [],
+        reply_to: o.replyTo ? { ...o.replyTo, is_deleted: false } : null
+      }))
+    return pending.length ? [...messages, ...pending] : messages
+  }, [messages, outbox, conversationId, hasMoreAfter, me.id, me.username])
 
   const edit = useCallback(async (messageId, content) => {
     try {
@@ -194,7 +212,7 @@ export const useMessages = (conversationId) => {
   const remove = useCallback((messageId) => api.delete(`/messages/${messageId}`), [api])
 
   return {
-    messages, hasMoreBefore, hasMoreAfter, loading, loadingOlder, loadingNewer, error,
+    messages: shown, hasMoreBefore, hasMoreAfter, loading, loadingOlder, loadingNewer, error,
     loadOlder, loadNewer, loadLatest, loadAround, send, edit, remove, react
   }
 }

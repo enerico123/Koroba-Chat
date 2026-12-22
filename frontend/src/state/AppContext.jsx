@@ -1,10 +1,11 @@
-import { createContext, useCallback, useContext, useMemo, useState, useEffect } from 'react'
+import { createContext, useCallback, useContext, useMemo, useRef, useState, useEffect } from 'react'
 import { createApi } from '../api/client'
 import { useSocket } from '../hooks/useSocket'
 import { useConversations } from '../hooks/useConversations'
 import { usePresence } from '../hooks/usePresence'
 import { useTyping } from '../hooks/useTyping'
 import { useAlerts } from '../hooks/useAlerts'
+import { useOutbox } from '../hooks/useOutbox'
 import { usePageActive } from '../hooks/usePageActive'
 import { detachPush, refreshPush } from '../lib/push'
 
@@ -45,6 +46,11 @@ export function AppProvider({ session, onLogout, onToken, children }) {
     socket.on('profile_updated', onProfile)
     return () => { socket.off('avatar_updated', onAvatar); socket.off('profile_updated', onProfile) }
   }, [socket, setAvatarVersion])
+  // Messages en cours d'envoi (file d'attente) ; les écrans s'abonnent pour recevoir les messages confirmés par le serveur
+  const delivered = useRef(new Set())
+  const onDelivered = useCallback((message) => delivered.current.forEach(fn => fn(message)), [])
+  const subscribeDelivered = useCallback((fn) => { delivered.current.add(fn); return () => delivered.current.delete(fn) }, [])
+  const outboxState = useOutbox(socket, connected, session.userId, onDelivered)
   const typing = useTyping(socket)
   const pageActive = usePageActive()
   useAlerts({ socket, conversations: conversationsState.conversations, activeId: conversationsState.activeId, meId: session.userId, pageActive })
@@ -76,8 +82,8 @@ export function AppProvider({ session, onLogout, onToken, children }) {
   }, [api, session.userId])
 
   const value = useMemo(
-    () => ({ api, socket, connected, me, setMe, onLogout: logout, refreshToken: onToken, avatarVersions, setAvatarVersion, presence, focusTarget, openMessage, clearFocusTarget, ...typing, ...conversationsState }),
-    [api, socket, connected, me, logout, onToken, avatarVersions, setAvatarVersion, presence, focusTarget, openMessage, clearFocusTarget, typing, conversationsState]
+    () => ({ api, socket, connected, me, setMe, onLogout: logout, refreshToken: onToken, ...outboxState, subscribeDelivered, avatarVersions, setAvatarVersion, presence, focusTarget, openMessage, clearFocusTarget, ...typing, ...conversationsState }),
+    [api, socket, connected, me, logout, onToken, outboxState, subscribeDelivered, avatarVersions, setAvatarVersion, presence, focusTarget, openMessage, clearFocusTarget, typing, conversationsState]
   )
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>
