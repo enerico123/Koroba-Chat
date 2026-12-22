@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Copy, CornerUpLeft, MoreHorizontal, Pencil, SmilePlus, Trash2 } from 'lucide-react'
 import { formatHour, parseServerDate } from '../lib/format'
 import MessageMenu from './MessageMenu'
@@ -26,6 +26,19 @@ export default function Message({ message, mine, meId, showSender, canDelete, on
   const openSheet = useCallback(() => setSheetOpen(true), [])
   const press = useLongPress(openSheet, { enabled: touch && !message.is_deleted && message.type !== 'system' })
   const date = parseServerDate(message.created_at)
+
+  // Double clic / double appui sur un message : ❤️ (une seule fois, sans jamais retirer le cœur déjà posé)
+  const lastTap = useRef(0)
+  const [heartPop, setHeartPop] = useState(false)
+  const onBubbleClick = (e) => {
+    if (message.is_deleted || e.target.closest('a, button')) return
+    const now = Date.now()
+    if (now - lastTap.current > 350) { lastTap.current = now; return }
+    lastTap.current = 0
+    if (!message.reactions?.some(r => r.emoji === '❤️' && r.user_ids.includes(meId))) onReact(message, '❤️')
+    setHeartPop(true)
+    setTimeout(() => setHeartPop(false), 750)
+  }
 
   if (message.type === 'system') {
     return <div className="msg-system"><span>{message.content}</span></div>
@@ -70,7 +83,7 @@ export default function Message({ message, mine, meId, showSender, canDelete, on
         {showSender && <span className="msg-sender">{message.username}</span>}
         <div className="msg-line">
           {mine && actions}
-          <div className={`msg-bubble ${deleted ? 'deleted' : ''}`} {...press}
+          <div className={`msg-bubble ${deleted ? 'deleted' : ''}`} {...press} onClick={onBubbleClick}
                title={date ? date.toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' }) : undefined}>
             {quote && !deleted && (
               <button className="msg-quote" onClick={() => onJump(quote.id)}>
@@ -81,6 +94,7 @@ export default function Message({ message, mine, meId, showSender, canDelete, on
             {deleted
               ? <span className="msg-deleted-text">Ce message a été supprimé</span>
               : <span className="msg-text">{renderText(message.content)}</span>}
+            {heartPop && <span className="heart-pop" aria-hidden="true">❤️</span>}
             {date && (
               <time className="msg-time" dateTime={date.toISOString()}>
                 {message.edited_at && !deleted && 'modifié · '}{formatHour(date)}
