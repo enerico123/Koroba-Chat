@@ -64,7 +64,7 @@ before(async () => {
     cwd: path.join(__dirname, '..'),
     env: {
       ...process.env, PORT, DB_PATH: path.join(tmpDir, 'test.db'), JWT_SECRET: 'test-secret',
-      PUSH_LOG_FILE: path.join(tmpDir, 'push.log'), GOOGLE_CLIENT_ID: 'test-client-id.apps.googleusercontent.com', LOGIN_RATE_MAX: '5', REGISTER_RATE_MAX: '1000', API_RATE_MAX: '100000'
+      PUSH_LOG_FILE: path.join(tmpDir, 'push.log'), SESSION_CHECK_MS: '400', GOOGLE_CLIENT_ID: 'test-client-id.apps.googleusercontent.com', LOGIN_RATE_MAX: '5', REGISTER_RATE_MAX: '1000', API_RATE_MAX: '100000'
     }
   })
   await new Promise((resolve, reject) => {
@@ -918,4 +918,47 @@ test('profil : pseudo, mot de passe, sessions révoquées', async () => {
   assert.equal((await call('GET', `/users/${g.data.userId}`, { token: chosen.data.token })).data.password_set, 1)
   // À partir de là, l'ancien mot de passe est exigé comme pour tout le monde
   assert.equal((await pw(chosen.data.token, { newPassword: 'encore-123' })).status, 400)
+})
+
+test('administration : mot de passe oublié (script serveur) et déconnexion des appareils', async () => {
+  const bcrypt = require('bcryptjs')
+  const sqlite3 = require('sqlite3')
+  const { spawnSync } = require('node:child_process')
+  const admin = (...args) => spawnSync(process.execPath, ['scripts/admin.js', ...args], {
+    cwd: path.join(__dirname, '..'), encoding: 'utf8',
+    env: { ...process.env, DB_PATH: path.join(tmpDir, 'test.db'), JWT_SECRET: 'test-secret', DOTENV_CONFIG_QUIET: 'true' }
+  })
+  const hashOf = (id) => new Promise((resolve, reject) => {
+    const d = new sqlite3.Database(path.join(tmpDir, 'test.db'))
+    d.get('SELECT password FROM users WHERE id = ?', [id], (err, row) => { d.close(); err ? reject(err) : resolve(row.password) })
+  })
+
+  const u = await register('oublie')
+  const socket = await connect(u.token)
+  const closed = new Promise((resolve) => socket.once('disconnect', resolve))
+
+  // Erreurs : compte inconnu, mot de passe trop court, commande inconnue, aide
+  assert.equal(admin('reset-password', 'personne').status, 1)
+  assert.match(admin('reset-password', 'personne').stderr, /introuvable/)
+  assert.equal(admin('reset-password', 'oublie', '--password', '123').status, 1)
+  assert.equal(admin('bogus').status, 1)
+  assert.equal(admin('help').status, 0)
+  assert.match(admin('list').stdout, /oublie/)
+
+  // Mot de passe temporaire : affiché une fois, lisible (sans caractères ambigus), réellement enregistré
+  const res = admin('reset-password', 'OUBLIE@test.com')
+  assert.equal(res.status, 0, res.stderr)
+  const temp = /Mot de passe temporaire : (\S+)/.exec(res.stdout)?.[1]
+  assert.match(temp, /^[a-zA-Z2-9]{12}$/)
+  assert.doesNotMatch(temp, /[01OlI]/)
+  assert.equal(await bcrypt.compare(temp, await hashOf(u.userId)), true)
+  assert.equal(await bcrypt.compare('secret123', await hashOf(u.userId)), false)
+
+  // L'ancienne session est révoquée aussitôt côté API, et la connexion ouverte est coupée par le serveur
+  assert.equal((await call('GET', '/conversations', { token: u.token })).status, 401)
+  await Promise.race([closed, new Promise((_, rej) => setTimeout(() => rej(new Error('socket non coupée')), 3000))])
+
+  // Mot de passe choisi
+  assert.equal(admin('reset-password', String(u.userId), '--password', 'choisi-par-admin').status, 0)
+  assert.equal(await bcrypt.compare('choisi-par-admin', await hashOf(u.userId)), true)
 })

@@ -10,13 +10,18 @@ BRANCH="${1:-main}"
 [ "$(id -u)" -eq 0 ] || { echo "Lance ce script avec sudo." >&2; exit 1; }
 cd "$APP_DIR"
 
-echo "==> Sauvegarde de la base avant mise à jour"
-/usr/local/bin/koroba-backup || echo "!! sauvegarde impossible (première installation ?)"
+# Première passe : sauvegarde + récupération du code, puis on RELANCE ce script. Ainsi la suite s'exécute toujours
+# avec la version à jour de update.sh (sinon une nouvelle étape de déploiement ne s'appliquerait qu'au déploiement suivant).
+if [ -z "${KOROBA_REEXEC:-}" ]; then
+  echo "==> Sauvegarde de la base avant mise à jour"
+  /usr/local/bin/koroba-backup || echo "!! sauvegarde impossible (première installation ?)"
 
-echo "==> Récupération du code ($BRANCH)"
-sudo -u "$APP_USER" git fetch origin
-sudo -u "$APP_USER" git checkout "$BRANCH"
-sudo -u "$APP_USER" git pull --ff-only origin "$BRANCH"
+  echo "==> Récupération du code ($BRANCH)"
+  sudo -u "$APP_USER" git fetch origin
+  sudo -u "$APP_USER" git checkout "$BRANCH"
+  sudo -u "$APP_USER" git pull --ff-only origin "$BRANCH"
+  KOROBA_REEXEC=1 exec bash "$0" "$BRANCH"
+fi
 
 echo "==> Dépendances + build"
 sudo -u "$APP_USER" bash -c "cd '$APP_DIR/backend' && npm ci --omit=dev --no-audit --no-fund"
@@ -26,6 +31,7 @@ chmod -R a+rX "$APP_DIR/frontend/dist"
 # Met à jour les fichiers système au cas où ils ont changé
 install -m 644 "$APP_DIR/deploy/koroba-chat.service" /etc/systemd/system/koroba-chat.service
 install -m 755 "$APP_DIR/deploy/backup.sh" /usr/local/bin/koroba-backup
+install -m 755 "$APP_DIR/deploy/koroba-admin" /usr/local/bin/koroba-admin
 systemctl daemon-reload
 
 # Met à jour le Caddyfile s'il a été généré par install.sh (même adresse de site), après validation
