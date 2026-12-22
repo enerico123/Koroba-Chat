@@ -285,3 +285,68 @@ test('non lus : compteur, dernier message, marquer comme lu', async () => {
   assert.equal(sb2.ok, true)
   assert.equal((await call('GET', '/conversations', { token: b.token })).data[0].unread_count, 0)
 })
+
+test('présence : en ligne / hors ligne, plusieurs appareils, snapshot', async () => {
+  const a = await register('pres_a')
+  const b = await register('pres_b')
+  await call('POST', '/conversations', { token: a.token, body: { name: 'presence', members: [b.userId] } })
+  const stranger = await register('pres_stranger')
+
+  const sb = await connect(b.token)
+  const sStranger = await connect(stranger.token)
+  const strangerSilent = staysSilent(sStranger, 'presence', 700)
+
+  // A se connecte → B est prévenu, l'inconnu non
+  const online = waitFor(sb, 'presence')
+  const sa1 = await connect(a.token)
+  assert.deepEqual(await online, { userId: a.userId, online: true, last_seen: null })
+
+  // Un 2e appareil de A ne change rien ; en fermer un seul non plus
+  const silentB = staysSilent(sb, 'presence', 500)
+  const sa2 = await connect(a.token)
+  sa1.disconnect()
+  assert.equal(await silentB, true)
+
+  // Un nouveau client reçoit l'état actuel de ses contacts
+  const sb2 = io(BASE, { auth: { token: b.token }, forceNew: true })
+  sockets.push(sb2)
+  const snapshot = await waitFor(sb2, 'presence_snapshot')
+  assert.deepEqual(snapshot.online, [a.userId])
+
+  // Dernier appareil fermé → hors ligne avec "vu pour la dernière fois"
+  const offline = waitFor(sb, 'presence')
+  sa2.disconnect()
+  const evt = await offline
+  assert.equal(evt.userId, a.userId)
+  assert.equal(evt.online, false)
+  assert.ok(evt.last_seen)
+
+  assert.equal(await strangerSilent, true)
+})
+
+test('« écrit… » : relayé aux membres uniquement', async () => {
+  const a = await register('type_a')
+  const b = await register('type_b')
+  const c = await register('type_c')
+  const conv = (await call('POST', '/conversations', { token: a.token, body: { name: 'typing', members: [b.userId] } })).data
+  const other = (await call('POST', '/conversations', { token: c.token, body: { name: 'autre' } })).data
+
+  const sa = await connect(a.token)
+  const sb = await connect(b.token)
+  const sc = await connect(c.token)
+
+  const got = waitFor(sb, 'typing')
+  const aSilent = staysSilent(sa, 'typing')
+  const cSilent = staysSilent(sc, 'typing')
+  sa.emit('typing', { conversationId: conv.id, isTyping: true })
+  const evt = await got
+  assert.deepEqual(evt, { conversationId: conv.id, userId: a.userId, username: 'type_a', isTyping: true })
+  assert.equal(await aSilent, true) // pas d'écho à l'auteur
+  assert.equal(await cSilent, true) // ni à un non-membre
+
+  // Un non-membre ne peut pas signaler une frappe dans une conversation qui n'est pas la sienne
+  const bSilent = staysSilent(sb, 'typing')
+  sc.emit('typing', { conversationId: conv.id, isTyping: true })
+  assert.equal(await bSilent, true)
+  assert.ok(other.id)
+})

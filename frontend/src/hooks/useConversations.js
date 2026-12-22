@@ -93,5 +93,8 @@ export const useConversations = (api, socket, meId) => {
 
   const totalUnread = useMemo(() => conversations.reduce((sum, c) => sum + c.unread_count, 0), [conversations])
 
-  return { conversations, active, activeId, setActiveId, reload, createGroup, loaded, totalUnread }
+  return useMemo(
+    () => ({ conversations, active, activeId, setActiveId, reload, createGroup, loaded, totalUnread }),
+    [conversations, active, activeId, reload, createGroup, loaded, totalUnread]
+  )
 }

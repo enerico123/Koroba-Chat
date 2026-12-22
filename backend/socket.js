@@ -4,10 +4,24 @@ const { createMessage } = require('./services/messages')
 const { convRoom, userRoom } = require('./services/rooms')
 const { parseId } = require('./services/validate')
 const { createSocketLimiter } = require('./middleware/rateLimit')
+const presence = require('./services/presence')
+const { run, get, all } = require('./services/db')
 
 // Répond au client si il a fourni un callback d'acquittement
 const reply = (ack, payload) => {
   if (typeof ack === 'function') ack(payload)
+}
+
+// Ids des utilisateurs qui partagent au moins une conversation avec userId
+const getCoMemberIds = async (userId) => {
+  const rows = await all(
+    `SELECT DISTINCT cm2.user_id AS id
+     FROM conversation_members cm1
+     JOIN conversation_members cm2 ON cm2.conversation_id = cm1.conversation_id
+     WHERE cm1.user_id = ? AND cm2.user_id != ?`,
+    [userId, userId]
+  )
+  return rows.map(r => r.id)
 }
 
 // Partie 1 : Init
@@ -17,6 +31,9 @@ const initSocket = (server, { corsOrigins = [] } = {}) => {
     cors: corsOrigins.length > 0 ? { origin: corsOrigins } : undefined,
     maxHttpBufferSize: 1e5 // 100 Ko max par événement
   })
+
+  // Au démarrage, personne n'est connecté (le serveur a pu être coupé brutalement)
+  run('UPDATE users SET is_online = 0').catch(() => {})
 
   // Partie 2 : Middleware auth : vérification avant la connexion permanente
   io.use((socket, next) => {
@@ -29,20 +46,37 @@ const initSocket = (server, { corsOrigins = [] } = {}) => {
     }
   })
 
-  // Partie 3 : connexion permanente
-  io.on('connection', async (socket) => {
-    // Rejoindre sa room personnelle
-    socket.join(userRoom(socket.user.id))
+  // Diffuse un changement de présence aux utilisateurs qui partagent une conversation avec userId
+  const broadcastPresence = async (userId, online, lastSeen = null) => {
+    const conversationIds = await getConversationIds(userId)
+    if (conversationIds.length === 0) return
+    io.to(conversationIds.map(convRoom)).emit('presence', { userId, online, last_seen: lastSeen })
+  }
 
-    // Rejoindre automatiquement les rooms de TOUTES ses conversations
-    // (marche aussi après une reconnexion, sans rien demander au client)
-    try {
-      const conversationIds = await getConversationIds(socket.user.id)
+  // Partie 3 : connexion permanente
+  io.on('connection', (socket) => {
+    const me = socket.user
+
+    // On rejoint ses rooms de façon asynchrone ; les handlers ci-dessous l'attendent avant d'agir.
+    // (Ils sont enregistrés tout de suite : un événement émis juste après la connexion n'est pas perdu.)
+    const ready = (async () => {
+      socket.join(userRoom(me.id))
+      // Rejoindre automatiquement les rooms de TOUTES ses conversations
+      // (marche aussi après une reconnexion, sans rien demander au client)
+      const conversationIds = await getConversationIds(me.id)
       conversationIds.forEach(id => socket.join(convRoom(id)))
-    } catch (err) {
-      console.error('Erreur chargement des conversations du socket:', err.message)
-    }
-    console.log(`${socket.user.username} connecté`)
+
+      // État de présence initial : qui, parmi mes contacts, est en ligne ?
+      const online = (await getCoMemberIds(me.id)).filter(presence.isOnline)
+      socket.emit('presence_snapshot', { online })
+
+      if (presence.connect(me.id)) {
+        await run('UPDATE users SET is_online = 1 WHERE id = ?', [me.id])
+        await broadcastPresence(me.id, true)
+      }
+    })().catch(err => console.error('Erreur initialisation du socket:', err.message))
+
+    console.log(`${me.username} connecté`)
 
     // Partie 4 : Rejoindre une conversation (uniquement si membre)
     socket.on('join_conversation', async (conversationId, ack) => {
@@ -50,7 +84,7 @@ const initSocket = (server, { corsOrigins = [] } = {}) => {
       if (!id) return reply(ack, { ok: false, error: 'Conversation invalide' })
 
       try {
-        if (!(await isMember(id, socket.user.id))) {
+        if (!(await isMember(id, me.id))) {
           return reply(ack, { ok: false, error: "Tu n'es pas membre de cette conversation" })
         }
         socket.join(convRoom(id))
@@ -64,10 +98,11 @@ const initSocket = (server, { corsOrigins = [] } = {}) => {
     const peutEnvoyer = createSocketLimiter()
     socket.on('send_message', async (data, ack) => {
       if (!peutEnvoyer()) return reply(ack, { ok: false, error: 'Trop de messages, ralentis un peu' })
+      await ready
       try {
         const message = await createMessage({
           conversationId: data?.conversationId,
-          senderId: socket.user.id,
+          senderId: me.id,
           content: data?.content
         })
         // Diffusé à tous les membres connectés de la conv
@@ -79,9 +114,35 @@ const initSocket = (server, { corsOrigins = [] } = {}) => {
       }
     })
 
+    // "X est en train d'écrire…" : simple relais, rien n'est stocké.
+    // L'appartenance à la conversation se vérifie via les rooms (rejointes uniquement par les membres).
+    const peutSignalerFrappe = createSocketLimiter(40, 10 * 1000)
+    socket.on('typing', async (data) => {
+      if (!peutSignalerFrappe()) return
+      await ready
+      const conversationId = parseId(data?.conversationId)
+      if (!conversationId || !socket.rooms.has(convRoom(conversationId))) return
+      socket.to(convRoom(conversationId)).emit('typing', {
+        conversationId,
+        userId: me.id,
+        username: me.username,
+        isTyping: data?.isTyping !== false
+      })
+    })
+
     // Partie 6 : Déconnexion
-    socket.on('disconnect', () => {
-      console.log(`${socket.user.username} déconnecté 🔴`)
+    socket.on('disconnect', async () => {
+      console.log(`${me.username} déconnecté 🔴`)
+      await ready
+      if (presence.disconnect(me.id)) {
+        try {
+          await run("UPDATE users SET is_online = 0, last_seen = CURRENT_TIMESTAMP WHERE id = ?", [me.id])
+          const row = await get('SELECT last_seen FROM users WHERE id = ?', [me.id])
+          await broadcastPresence(me.id, false, row?.last_seen)
+        } catch (err) {
+          console.error('Erreur présence (déconnexion):', err.message)
+        }
+      }
     })
   })
   return io

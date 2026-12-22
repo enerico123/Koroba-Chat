@@ -28,3 +28,5 @@
   flex: none; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; display: grid; place-items: center;
   background: var(--accent-strong); color: #fff; font-size: 12px; font-weight: 700;
 }
+
+.conv-preview.typing, .conv-item.unread .conv-preview.typing { color: var(--accent); font-style: italic; font-weight: 500; }
