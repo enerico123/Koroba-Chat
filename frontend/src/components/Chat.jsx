@@ -54,7 +54,7 @@ export default function Chat() {
   const startEdit = useCallback((message) => { setReplyTo(null); setEditing(message) }, [])
   const cancelContext = useCallback(() => { setReplyTo(null); setEditing(null) }, [])
   const editLast = useCallback(() => {
-    const mine = [...messages].reverse().find(m => m.sender_id === me.id && m.type === 'text' && !m.is_deleted)
+    const mine = [...messages].reverse().find(m => m.sender_id === me.id && m.type === 'text' && !m.is_deleted && !m.local)
     if (mine) startEdit(mine)
   }, [messages, me.id, startEdit])
 

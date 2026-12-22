@@ -1,11 +1,12 @@
 import { useCallback, useRef, useState } from 'react'
-import { Copy, CornerUpLeft, MoreHorizontal, Pencil, SmilePlus, Trash2 } from 'lucide-react'
+import { AlertCircle, Clock, Copy, CornerUpLeft, MoreHorizontal, Pencil, SmilePlus, Trash2 } from 'lucide-react'
 import { formatHour, parseServerDate } from '../lib/format'
 import MessageMenu from './MessageMenu'
 import ReactionPicker from './ReactionPicker'
 import MessageSheet from './MessageSheet'
 import { useIsTouch } from '../hooks/useMediaQuery'
 import { useLongPress } from '../hooks/useLongPress'
+import { useApp } from '../state/AppContext'
 import './Message.css'
 
 const URL_RE = /(https?:\/\/[^\s<]+)/g
@@ -23,15 +24,16 @@ export default function Message({ message, mine, meId, showSender, canDelete, on
   const [pickerOpen, setPickerOpen] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(false)
   const touch = useIsTouch()
+  const { retry, discard } = useApp()
   const openSheet = useCallback(() => setSheetOpen(true), [])
-  const press = useLongPress(openSheet, { enabled: touch && !message.is_deleted && message.type !== 'system' })
+  const press = useLongPress(openSheet, { enabled: touch && !message.is_deleted && message.type !== 'system' && !message.local })
   const date = parseServerDate(message.created_at)
 
   // Double clic / double appui sur un message : ❤️ (une seule fois, sans jamais retirer le cœur déjà posé)
   const lastTap = useRef(0)
   const [heartPop, setHeartPop] = useState(false)
   const onBubbleClick = (e) => {
-    if (message.is_deleted || e.target.closest('a, button')) return
+    if (message.is_deleted || message.local || e.target.closest('a, button')) return
     const now = Date.now()
     if (now - lastTap.current > 350) { lastTap.current = now; return }
     lastTap.current = 0
@@ -54,7 +56,7 @@ export default function Message({ message, mine, meId, showSender, canDelete, on
     canDelete && { label: 'Supprimer', icon: <Trash2 size={16} />, danger: true, onClick: () => onDelete(message) }
   ]
 
-  const actions = !deleted && (
+  const actions = !deleted && !message.local && (
     <div className={`msg-actions ${menuOpen || pickerOpen ? 'open' : ''}`}>
       <div className="msg-more">
         <button className="icon-btn" aria-label="Réagir" title="Réagir" onClick={() => setPickerOpen(o => !o)}>
@@ -78,7 +80,7 @@ export default function Message({ message, mine, meId, showSender, canDelete, on
   )
 
   return (
-    <div className={`msg-row ${mine ? 'mine' : 'other'}`} data-msg-id={message.id}>
+    <div className={`msg-row ${mine ? 'mine' : 'other'} ${message.local ? 'local' : ''}`} data-msg-id={message.id}>
       <div className="msg-col">
         {showSender && <span className="msg-sender">{message.username}</span>}
         <div className="msg-line">
@@ -95,7 +97,11 @@ export default function Message({ message, mine, meId, showSender, canDelete, on
               ? <span className="msg-deleted-text">Ce message a été supprimé</span>
               : <span className="msg-text">{renderText(message.content)}</span>}
             {heartPop && <span className="heart-pop" aria-hidden="true">❤️</span>}
-            {date && (
+            {message.local ? (
+              <span className="msg-time msg-status" aria-label={message.status === 'failed' ? 'Non envoyé' : 'Envoi en cours'}>
+                {message.status === 'failed' ? <AlertCircle size={12} /> : <Clock size={12} />}
+              </span>
+            ) : date && (
               <time className="msg-time" dateTime={date.toISOString()}>
                 {message.edited_at && !deleted && 'modifié · '}{formatHour(date)}
               </time>
@@ -103,6 +109,13 @@ export default function Message({ message, mine, meId, showSender, canDelete, on
           </div>
           {!mine && actions}
         </div>
+        {message.local && message.status === 'failed' && (
+          <div className="msg-failed" role="alert">
+            <span>{message.error || 'Non envoyé'}</span>
+            <button onClick={() => retry(message.clientId)}>Réessayer</button>
+            <button onClick={() => discard(message.clientId)}>Supprimer</button>
+          </div>
+        )}
         {!deleted && message.reactions?.length > 0 && (
           <div className="reactions">
             {message.reactions.map(r => (

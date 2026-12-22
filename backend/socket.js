@@ -117,15 +117,18 @@ const initSocket = (server, { corsOrigins = [] } = {}) => {
       if (!peutEnvoyer()) return reply(ack, { ok: false, error: 'Trop de messages, ralentis un peu' })
       await ready
       try {
-        const message = await createMessage({
+        const { message, duplicate } = await createMessage({
           conversationId: data?.conversationId,
           senderId: me.id,
           content: data?.content,
-          replyTo: data?.replyTo
+          replyTo: data?.replyTo,
+          clientId: data?.clientId
         })
-        // Diffusé à tous les membres connectés de la conv
-        io.to(convRoom(message.conversationId)).emit('new_message', message)
-        notifyNewMessage(io, message)
+        // Diffusé à tous les membres connectés de la conv (sauf renvoi d'un message déjà enregistré)
+        if (!duplicate) {
+          io.to(convRoom(message.conversationId)).emit('new_message', message)
+          notifyNewMessage(io, message)
+        }
         reply(ack, { ok: true, message })
       } catch (err) {
         if (!err.status) console.error('Erreur send_message:', err)

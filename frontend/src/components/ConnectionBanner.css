@@ -1,0 +1,7 @@
+.connection-banner {
+  position: fixed; top: env(safe-area-inset-top); left: 50%; transform: translateX(-50%); z-index: 300;
+  display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 0 0 12px 12px;
+  background: var(--surface-3); color: var(--text); border: 1px solid var(--border); border-top: none;
+  font-size: 13px; box-shadow: var(--shadow); animation: banner-in 0.2s ease-out;
+}
+@keyframes banner-in { from { transform: translate(-50%, -100%); } to { transform: translate(-50%, 0); } }

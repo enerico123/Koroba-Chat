@@ -5,7 +5,7 @@ const { getReactions } = require('./reactions')
 
 // Colonnes d'un message + auteur + message cité (réponse)
 const SELECT_MESSAGES = `
-  SELECT m.id, m.conversation_id, m.sender_id, m.content, m.type, m.created_at, m.edited_at, m.is_deleted,
+  SELECT m.id, m.conversation_id, m.sender_id, m.content, m.type, m.created_at, m.edited_at, m.is_deleted, m.client_id,
          u.username,
          r.id AS r_id, r.sender_id AS r_sender_id, ru.username AS r_username,
          substr(r.content, 1, 200) AS r_content, r.is_deleted AS r_deleted, r.type AS r_type
@@ -20,6 +20,7 @@ const shapeMessage = (row) => ({
   id: row.id,
   conversationId: row.conversation_id,
   type: row.type,
+  client_id: row.client_id,
   sender_id: row.sender_id,
   username: row.username, // lu en base : reste juste si le user change de pseudo
   content: row.is_deleted ? null : row.content,
@@ -106,8 +107,11 @@ class HttpError extends Error {
 
 // Point d'entrée UNIQUE pour créer un message (REST et WebSocket passent par là) :
 // valide, vérifie l'appartenance, enregistre le message,
-// et renvoie le message tel qu'il doit être diffusé.
-const createMessage = async ({ conversationId, senderId, content, replyTo = null }) => {
+// et renvoie { message, duplicate } : message tel qu'il doit être diffusé ; duplicate = true si ce message
+// (même clientId du même auteur) avait déjà été enregistré (renvoi après une coupure) : il ne faut alors ni le rediffuser
+// ni renotifier.
+const CLIENT_ID_RE = /^[A-Za-z0-9_-]{8,64}$/
+const createMessage = async ({ conversationId, senderId, content, replyTo = null, clientId = null }) => {
   const convId = parseId(conversationId)
   if (!convId) throw new HttpError(400, 'Conversation invalide')
 
@@ -126,10 +130,26 @@ const createMessage = async ({ conversationId, senderId, content, replyTo = null
     if (!quoted) throw new HttpError(400, 'Message cité introuvable')
   }
 
-  const inserted = await run(
-    'INSERT INTO messages (conversation_id, sender_id, content, reply_to) VALUES (?, ?, ?, ?)',
-    [convId, senderId, text, replyId]
-  )
+  const cid = typeof clientId === 'string' && CLIENT_ID_RE.test(clientId) ? clientId : null
+  if (cid) {
+    const existing = await get('SELECT id FROM messages WHERE sender_id = ? AND client_id = ?', [senderId, cid])
+    if (existing) return { message: await getMessageById(existing.id), duplicate: true }
+  }
+
+  let inserted
+  try {
+    inserted = await run(
+      'INSERT INTO messages (conversation_id, sender_id, content, reply_to, client_id) VALUES (?, ?, ?, ?, ?)',
+      [convId, senderId, text, replyId, cid]
+    )
+  } catch (err) {
+    // Deux envois du même message en même temps : l'index unique a tranché, on renvoie celui qui a gagné
+    if (cid && err.code === 'SQLITE_CONSTRAINT') {
+      const winner = await get('SELECT id FROM messages WHERE sender_id = ? AND client_id = ?', [senderId, cid])
+      if (winner) return { message: await getMessageById(winner.id), duplicate: true }
+    }
+    throw err
+  }
 
   // Envoyer un message = avoir tout lu jusque-là dans cette conversation
   await run(
@@ -137,7 +157,7 @@ const createMessage = async ({ conversationId, senderId, content, replyTo = null
     [inserted.lastID, convId, senderId]
   )
 
-  return getMessageById(inserted.lastID)
+  return { message: await getMessageById(inserted.lastID), duplicate: false }
 }
 
 // Message système ("Alice a ajouté Bob") : enregistré dans l'historique, mais ni "non lu" ni modifiable.

@@ -4,6 +4,7 @@ import Sidebar from './components/Sidebar'
 import Chat from './components/Chat'
 import { AppProvider, useApp } from './state/AppContext'
 import { useViewportHeight } from './hooks/useViewportHeight'
+import ConnectionBanner from './components/ConnectionBanner'
 import { clearSession, consumeGoogleReturn, readSession, saveSession } from './lib/session'
 import './App.css'
 
@@ -14,6 +15,7 @@ function Shell() {
     <div className={`app-layout ${activeId ? 'has-chat' : ''}`}>
       <Sidebar />
       <Chat />
+      <ConnectionBanner />
     </div>
   )
 }

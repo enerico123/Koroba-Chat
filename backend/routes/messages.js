@@ -35,16 +35,19 @@ router.get('/:conversationId', async (req, res) => {
 // POST /messages -> envoyer un message (alternative HTTP au socket, même logique + même diffusion)
 router.post('/', async (req, res) => {
   try {
-    const message = await createMessage({
+    const { message, duplicate } = await createMessage({
       conversationId: req.body?.conversationId,
       senderId: req.user.id,
       content: req.body?.content,
-      replyTo: req.body?.replyTo
+      replyTo: req.body?.replyTo,
+      clientId: req.body?.clientId
     })
 
-    req.app.get('io').to(convRoom(message.conversationId)).emit('new_message', message)
-    notifyNewMessage(req.app.get('io'), message)
-    res.status(201).json(message)
+    if (!duplicate) {
+      req.app.get('io').to(convRoom(message.conversationId)).emit('new_message', message)
+      notifyNewMessage(req.app.get('io'), message)
+    }
+    res.status(duplicate ? 200 : 201).json(message)
   } catch (err) {
     fail(res, err)
   }
