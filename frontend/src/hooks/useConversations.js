@@ -84,8 +84,16 @@ export const useConversations = (api, socket, meId) => {
     if (activeId && pageActive && activeUnread > 0) markRead(activeId)
   }, [activeId, pageActive, activeUnread, markRead])
 
-  const createGroup = useCallback(async (name) => {
-    const conv = await api.post('/conversations', { name, is_group: true, members: [] })
+  const createGroup = useCallback(async (name, memberIds = []) => {
+    const conv = await api.post('/conversations', { name, is_group: true, members: memberIds })
+    await reload()
+    setActiveId(conv.id)
+    return conv
+  }, [api, reload])
+
+  // Ouvre la discussion privée avec quelqu'un (la crée si elle n'existe pas encore)
+  const startDirect = useCallback(async (userId) => {
+    const conv = await api.post('/conversations', { is_group: false, members: [userId] })
     await reload()
     setActiveId(conv.id)
     return conv
@@ -94,7 +102,7 @@ export const useConversations = (api, socket, meId) => {
   const totalUnread = useMemo(() => conversations.reduce((sum, c) => sum + c.unread_count, 0), [conversations])
 
   return useMemo(
-    () => ({ conversations, active, activeId, setActiveId, reload, createGroup, loaded, totalUnread }),
-    [conversations, active, activeId, reload, createGroup, loaded, totalUnread]
+    () => ({ conversations, active, activeId, setActiveId, reload, createGroup, startDirect, loaded, totalUnread }),
+    [conversations, active, activeId, reload, createGroup, startDirect, loaded, totalUnread]
   )
 }

@@ -4,7 +4,7 @@ const { run, get, all } = require('../services/db')
 const { isMember } = require('../services/membership')
 const { convRoom, userRoom } = require('../services/rooms')
 const { parseId, cleanConvName } = require('../services/validate')
-const { listConversations, markRead } = require('../services/conversations')
+const { listConversations, getConversationFor, markRead } = require('../services/conversations')
 
 // Fait entrer les sockets déjà connectés d'un user dans la room de la conv,
 // et le prévient pour que sa sidebar se mette à jour.
@@ -48,7 +48,7 @@ router.post('/:id/read', async (req, res) => {
   }
 })
 
-// POST /conversations -> crée une conversation
+// POST /conversations -> crée un groupe, ou ouvre (en la créant si besoin) une discussion privée
 router.post('/', async (req, res) => {
   const userId = req.user.id
   const isGroup = req.body?.is_group !== false // groupe par défaut
@@ -68,7 +68,10 @@ router.post('/', async (req, res) => {
     return res.status(400).json({ error: 'Id de membre invalide' })
   }
   if (!isGroup && memberIds.length !== 1) {
-    return res.status(400).json({ error: 'Une conversation privée a exactement un autre membre' })
+    return res.status(400).json({ error: 'Une discussion privée a exactement un autre membre' })
+  }
+  if (memberIds.length > 100) {
+    return res.status(400).json({ error: 'Trop de membres (100 maximum)' })
   }
 
   try {
@@ -82,17 +85,36 @@ router.post('/', async (req, res) => {
       }
     }
 
-    // 1. Créer la conversation
-    const created = await run(
-      'INSERT INTO conversations (name, is_group, created_by) VALUES (?, ?, ?)',
-      [name, isGroup ? 1 : 0, userId]
-    )
-    const conversationId = created.lastID
+    const io = req.app.get('io')
+    const dmKey = isGroup ? null : [userId, memberIds[0]].sort((x, y) => x - y).join(':')
 
-    // 2. Créateur (admin) puis les autres membres
+    // Discussion privée déjà existante : on la renvoie telle quelle
+    if (dmKey) {
+      const existing = await get('SELECT id FROM conversations WHERE dm_key = ?', [dmKey])
+      if (existing) return res.status(200).json(await getConversationFor(existing.id, userId))
+    }
+
+    // 1. Créer la conversation
+    let conversationId
+    try {
+      const created = await run(
+        'INSERT INTO conversations (name, is_group, created_by, dm_key) VALUES (?, ?, ?, ?)',
+        [isGroup ? name : null, isGroup ? 1 : 0, userId, dmKey]
+      )
+      conversationId = created.lastID
+    } catch (err) {
+      // Deux demandes simultanées pour la même discussion privée : la contrainte UNIQUE a tranché
+      if (dmKey && err.code === 'SQLITE_CONSTRAINT') {
+        const existing = await get('SELECT id FROM conversations WHERE dm_key = ?', [dmKey])
+        return res.status(200).json(await getConversationFor(existing.id, userId))
+      }
+      throw err
+    }
+
+    // 2. Créateur (admin d'un groupe) puis les autres membres
     await run(
-      'INSERT INTO conversation_members (conversation_id, user_id, is_admin) VALUES (?, ?, 1)',
-      [conversationId, userId]
+      'INSERT INTO conversation_members (conversation_id, user_id, is_admin) VALUES (?, ?, ?)',
+      [conversationId, userId, isGroup ? 1 : 0]
     )
     for (const memberId of memberIds) {
       await run(
@@ -102,11 +124,10 @@ router.post('/', async (req, res) => {
     }
 
     // 3. Temps réel : le créateur et les membres rejoignent la room tout de suite
-    const io = req.app.get('io')
     io.in(userRoom(userId)).socketsJoin(convRoom(conversationId))
     memberIds.forEach(memberId => connectMember(io, memberId, conversationId))
 
-    res.status(201).json({ id: conversationId, name, is_group: isGroup, created_by: userId })
+    res.status(201).json(await getConversationFor(conversationId, userId))
   } catch (err) {
     console.error(err)
     res.status(500).json({ error: 'Erreur serveur' })

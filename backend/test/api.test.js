@@ -350,3 +350,49 @@ test('« écrit… » : relayé aux membres uniquement', async () => {
   assert.equal(await bSilent, true)
   assert.ok(other.id)
 })
+
+test('discussions privées : création unique, vue de chaque côté, temps réel', async () => {
+  const a = await register('dm_a')
+  const b = await register('dm_b')
+  const c = await register('dm_c')
+
+  const sb = await connect(b.token)
+  const notified = waitFor(sb, 'added_to_conversation')
+  const created = await call('POST', '/conversations', { token: a.token, body: { is_group: false, members: [b.userId] } })
+  assert.equal(created.status, 201)
+  assert.equal(created.data.is_group, false)
+  assert.equal(created.data.name, null)
+  assert.equal(created.data.other_user.username, 'dm_b')
+  assert.equal((await notified).conversationId, created.data.id)
+
+  // Redemander la même discussion (même dans l'autre sens) renvoie l'existante
+  const again = await call('POST', '/conversations', { token: a.token, body: { is_group: false, members: [b.userId] } })
+  const reverse = await call('POST', '/conversations', { token: b.token, body: { is_group: false, members: [a.userId] } })
+  assert.equal(again.status, 200)
+  assert.equal(again.data.id, created.data.id)
+  assert.equal(reverse.data.id, created.data.id)
+  assert.equal(reverse.data.other_user.username, 'dm_a') // chacun voit l'AUTRE
+
+  // Simultané : une seule conversation créée
+  const [r1, r2] = await Promise.all([
+    call('POST', '/conversations', { token: a.token, body: { is_group: false, members: [c.userId] } }),
+    call('POST', '/conversations', { token: c.token, body: { is_group: false, members: [a.userId] } })
+  ])
+  assert.equal(r1.data.id, r2.data.id)
+
+  // Règles : exactement un autre membre, pas soi-même, pas d'ajout de membre
+  assert.equal((await call('POST', '/conversations', { token: a.token, body: { is_group: false, members: [] } })).status, 400)
+  assert.equal((await call('POST', '/conversations', { token: a.token, body: { is_group: false, members: [a.userId] } })).status, 400)
+  assert.equal((await call('POST', `/conversations/${created.data.id}/members`, { token: a.token, body: { userId: c.userId } })).status, 400)
+
+  // Contacts : seulement les gens avec qui on partage une conversation
+  const contacts = (await call('GET', '/users/contacts', { token: a.token })).data
+  assert.deepEqual(contacts.map(u => u.username).sort(), ['dm_b', 'dm_c'])
+  assert.deepEqual((await call('GET', '/users/contacts', { token: b.token })).data.map(u => u.username), ['dm_a'])
+
+  // Les messages passent bien
+  const sa = await connect(a.token)
+  const got = waitFor(sb, 'new_message')
+  await emitAck(sa, 'send_message', { conversationId: created.data.id, content: 'salut en privé' })
+  assert.equal((await got).content, 'salut en privé')
+})

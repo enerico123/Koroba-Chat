@@ -9,11 +9,14 @@ const SELECT_CONVERSATIONS = `
             WHERE m.conversation_id = c.id AND m.id > cm.last_read_message_id
               AND m.sender_id != @me AND m.is_deleted = 0) AS unread_count,
          lm.id AS lm_id, substr(lm.content, 1, 140) AS lm_content, lm.created_at AS lm_created_at,
-         lm.sender_id AS lm_sender_id, lm.is_deleted AS lm_deleted, lu.username AS lm_username
+         lm.sender_id AS lm_sender_id, lm.is_deleted AS lm_deleted, lu.username AS lm_username,
+         ou.id AS ou_id, ou.username AS ou_username, ou.last_seen AS ou_last_seen
   FROM conversations c
   JOIN conversation_members cm ON cm.conversation_id = c.id AND cm.user_id = @me
   LEFT JOIN messages lm ON lm.id = (SELECT MAX(id) FROM messages WHERE conversation_id = c.id)
   LEFT JOIN users lu ON lu.id = lm.sender_id
+  LEFT JOIN conversation_members om ON om.conversation_id = c.id AND om.user_id != @me AND c.is_group = 0
+  LEFT JOIN users ou ON ou.id = om.user_id
 `
 
 const shape = (row) => ({
@@ -25,6 +28,8 @@ const shape = (row) => ({
   is_admin: !!row.is_admin,
   last_read_message_id: row.last_read_message_id,
   unread_count: row.unread_count,
+  // Discussion privée : l'autre personne (le nom de la conversation est alors son pseudo)
+  other_user: row.ou_id ? { id: row.ou_id, username: row.ou_username, last_seen: row.ou_last_seen } : null,
   member_ids: row.member_ids ? row.member_ids.split(',').map(Number) : [],
   last_message: row.lm_id
     ? {
