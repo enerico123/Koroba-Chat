@@ -9,11 +9,12 @@ const { generateToken } = require('./jwt')
 const { cleanUsername } = require('../services/validate')
 
 const clientId = () => (process.env.GOOGLE_CLIENT_ID || '').trim()
+const mailer = require('../services/mailer')
 let client = null
 
-// GET /auth/config — le frontend sait ainsi s'il doit afficher le bouton Google
+// GET /auth/config — le frontend sait ainsi s'il doit afficher le bouton Google et le lien « Mot de passe oublié »
 const config = (req, res) => {
-  res.json({ googleClientId: clientId() || null })
+  res.json({ googleClientId: clientId() || null, emailEnabled: mailer.enabled() })
 }
 
 // Pseudo libre construit à partir du nom Google (ou du début de l'email) : "Enrico", "Enrico2", "Enrico3"…
@@ -54,11 +55,22 @@ const authenticate = async (credential) => {
     // 1. Déjà connu par son identifiant Google ; 2. sinon compte existant avec le même email (vérifié par Google) → on le relie
     let user = await get('SELECT id, username, token_version FROM users WHERE google_sub = ?', [payload.sub])
     if (!user) {
-      user = await get('SELECT id, username, google_sub, token_version FROM users WHERE LOWER(email) = ?', [email])
+      user = await get('SELECT id, username, google_sub, token_version, email_verified FROM users WHERE LOWER(email) = ?', [email])
       if (user && user.google_sub && user.google_sub !== payload.sub) {
         return { status: 403, body: { error: 'Cet email est déjà relié à un autre compte Google' } }
       }
-      if (user) await run('UPDATE users SET google_sub = ? WHERE id = ?', [payload.sub, user.id])
+      if (user && user.email_verified) {
+        await run('UPDATE users SET google_sub = ? WHERE id = ?', [payload.sub, user.id])
+      } else if (user) {
+        // Compte créé à la main avec cet email, jamais confirmé : Google prouve que l'adresse est à cette personne.
+        // L'éventuel mot de passe choisi à l'inscription (peut-être par quelqu'un d'autre) est neutralisé et ses sessions coupées.
+        const unusable = await hashPassword(crypto.randomBytes(32).toString('hex'))
+        await run(
+          'UPDATE users SET google_sub = ?, email_verified = 1, password = ?, password_set = 0, token_version = token_version + 1 WHERE id = ?',
+          [payload.sub, unusable, user.id]
+        )
+        user.token_version += 1
+      }
     }
 
     // 3. Nouveau compte (sauf si les inscriptions sont fermées)
@@ -71,7 +83,7 @@ const authenticate = async (credential) => {
         const username = await freeUsername(payload)
         try {
           const r = await run(
-            'INSERT INTO users (username, email, password, google_sub, password_set) VALUES (?, ?, ?, ?, 0)',
+            'INSERT INTO users (username, email, password, google_sub, password_set, email_verified) VALUES (?, ?, ?, ?, 0, 1)',
             [username, email, unusable, payload.sub]
           )
           user = { id: r.lastID, username, token_version: 0 }

@@ -8,6 +8,7 @@ import Avatar from './Avatar'
 import NewChatModal from './NewChatModal'
 import NotificationsModal from './NotificationsModal'
 import InstallBanner from './InstallBanner'
+import VerifyEmailBanner from './VerifyEmailBanner'
 import ProfileModal from './ProfileModal'
 import { convTitle } from '../lib/conversation'
 import './Sidebar.css'
@@ -41,6 +42,7 @@ export default function Sidebar() {
         </button>
       </div>
 
+      <VerifyEmailBanner />
       <InstallBanner />
 
       <div className="sidebar-search">

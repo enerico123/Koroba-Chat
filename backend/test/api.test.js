@@ -64,7 +64,7 @@ before(async () => {
     cwd: path.join(__dirname, '..'),
     env: {
       ...process.env, PORT, DB_PATH: path.join(tmpDir, 'test.db'), JWT_SECRET: 'test-secret',
-      PUSH_LOG_FILE: path.join(tmpDir, 'push.log'), SESSION_CHECK_MS: '400', GOOGLE_CLIENT_ID: 'test-client-id.apps.googleusercontent.com', LOGIN_RATE_MAX: '5', ATTACHMENTS_MAX_MB: '1',  REGISTER_RATE_MAX: '1000', API_RATE_MAX: '100000'
+      PUSH_LOG_FILE: path.join(tmpDir, 'push.log'), SESSION_CHECK_MS: '400', GOOGLE_CLIENT_ID: 'test-client-id.apps.googleusercontent.com', LOGIN_RATE_MAX: '5', MAIL_LOG_FILE: path.join(tmpDir, 'mail.log'), APP_URL: 'https://koroba.test', FORGOT_RATE_MAX: '100', PASSWORD_RATE_MAX: '1000', ATTACHMENTS_MAX_MB: '1',  REGISTER_RATE_MAX: '1000', API_RATE_MAX: '100000'
     }
   })
   await new Promise((resolve, reject) => {
@@ -1166,4 +1166,74 @@ test('photos : envoi, accès réservé aux membres, quota (les plus anciennes di
   const del = await call('DELETE', `/messages/${ids[2].message}`, { token: a.token })
   assert.equal(del.status, 200)
   assert.equal((await getImg(a.token, ids[2].photo)).status, 410)
+})
+
+test('emails : confirmation à l\'inscription, mot de passe oublié par lien, liaison Google d\'un compte non confirmé', async () => {
+  const mailLog = path.join(tmpDir, 'mail.log')
+  const mails = (to) => (fs.existsSync(mailLog) ? fs.readFileSync(mailLog, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse) : []).filter(m => m.to === to)
+  const pause = (ms) => new Promise(r => setTimeout(r, ms))
+  const tokenOf = (mail, kind) => new RegExp(`/#${kind}=([A-Za-z0-9_-]+)`).exec(mail.text)[1]
+  const me = async (u) => (await call('GET', `/users/${u.userId}`, { token: u.token })).data
+
+  assert.equal((await call('GET', '/auth/config')).data.emailEnabled, true)
+
+  // Inscription : mail de confirmation, compte non confirmé
+  const a = await register('mail_a')
+  await pause(300)
+  assert.equal(mails('mail_a@test.com').length, 1)
+  assert.match(mails('mail_a@test.com')[0].subject, /Confirme/)
+  assert.equal((await me(a)).email_verified, 0)
+  assert.equal((await call('POST', '/auth/resend-verification', { token: a.token })).status, 429) // le mail vient de partir
+
+  // Confirmation : lien valable une seule fois, mauvais jeton refusé
+  assert.equal((await call('POST', '/auth/verify', { body: { token: 'n-importe-quoi-de-trop-court' } })).status, 400)
+  const verifyToken = tokenOf(mails('mail_a@test.com')[0], 'verify')
+  assert.equal((await call('POST', '/auth/verify', { body: { token: verifyToken } })).status, 200)
+  assert.equal((await me(a)).email_verified, 1)
+  assert.equal((await call('POST', '/auth/verify', { body: { token: verifyToken } })).status, 400)
+  assert.equal((await call('POST', '/auth/resend-verification', { token: a.token })).data.already, true)
+
+  // Mot de passe oublié : même réponse pour une adresse inconnue, aucun mail envoyé
+  const unknown = await call('POST', '/auth/forgot', { body: { email: 'personne@test.com' } })
+  assert.deepEqual([unknown.status, unknown.data], [200, { ok: true }])
+  assert.equal((await call('POST', '/auth/forgot', { body: {} })).status, 400)
+  await pause(200)
+  assert.equal(mails('personne@test.com').length, 0)
+
+  const known = await call('POST', '/auth/forgot', { body: { email: 'MAIL_A@test.com' } })
+  assert.deepEqual([known.status, known.data], [200, { ok: true }])
+  await pause(300)
+  assert.equal(mails('mail_a@test.com').filter(m => /Mot de passe/.test(m.subject)).length, 1)
+  await call('POST', '/auth/forgot', { body: { email: 'mail_a@test.com' } }) // 2ᵉ demande dans la minute : pas de 2ᵉ mail
+  await pause(300)
+  const resets = mails('mail_a@test.com').filter(m => /Mot de passe/.test(m.subject))
+  assert.equal(resets.length, 1)
+  assert.match(resets[0].html, /koroba\.test\/#reset=/)
+
+  // Nouveau mot de passe : mot de passe trop court refusé sans brûler le lien, puis succès
+  const resetToken = tokenOf(resets[0], 'reset')
+  assert.equal((await call('POST', '/auth/reset', { body: { token: resetToken, password: '123' } })).status, 400)
+  assert.equal((await call('POST', '/auth/reset', { body: { token: 'zzzzzzzzzzzzzzzzzzzzzzzzzz', password: 'nouveau-mdp-1' } })).status, 400)
+  assert.equal((await call('POST', '/auth/reset', { body: { token: resetToken, password: 'nouveau-mdp-1' } })).status, 200)
+  assert.equal((await call('POST', '/auth/reset', { body: { token: resetToken, password: 'autre-mdp-2' } })).status, 400) // une seule fois
+  assert.equal((await call('GET', '/conversations', { token: a.token })).status, 401) // ancienne session coupée
+  // (pas de connexion ici : le test des échecs de connexion bloque l'IP des tests) → on vérifie l'empreinte dans la base
+  const stored = await new Promise((resolve, reject) => {
+    const sqlite3 = require('sqlite3')
+    const conn = new sqlite3.Database(path.join(tmpDir, 'test.db'), sqlite3.OPEN_READONLY)
+    conn.get('SELECT password FROM users WHERE id = ?', [a.userId], (err, row) => { conn.close(); err ? reject(err) : resolve(row.password) })
+  })
+  const bcrypt = require('bcryptjs')
+  assert.equal(await bcrypt.compare('nouveau-mdp-1', stored), true)
+  assert.equal(await bcrypt.compare('secret123', stored), false)
+
+  // Compte jamais confirmé + Google avec la même adresse : le mot de passe d'origine est neutralisé
+  const squatter = await call('POST', '/auth/register', { body: { username: 'mail_g', email: 'mail.g@gmail.com', password: 'mdp-du-squatteur' } })
+  const gtok = 'fake:' + JSON.stringify({ aud: 'test-client-id.apps.googleusercontent.com', sub: 'g-mail-1', email: 'mail.g@gmail.com', email_verified: true, name: 'Mail G' })
+  const g = await call('POST', '/auth/google', { body: { credential: gtok } })
+  assert.equal(g.status, 200)
+  assert.equal(g.data.userId, squatter.data.userId) // même compte
+  assert.equal((await call('GET', '/conversations', { token: squatter.data.token })).status, 401) // session du squatteur coupée
+  const mine = (await call('GET', `/users/${g.data.userId}`, { token: g.data.token })).data
+  assert.deepEqual([mine.email_verified, mine.password_set, mine.google_linked], [1, 0, 1])
 })

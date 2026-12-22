@@ -25,3 +25,12 @@ export const consumeGoogleReturn = () => {
   if (error) return { error: error === 'csrf' ? 'Connexion Google interrompue, réessaie' : error }
   return { token: decodeURIComponent(m[1]), userId: Number(m[2]) }
 }
+
+// Lien reçu par mail : #reset=<jeton> (mot de passe oublié) ou #verify=<jeton> (confirmation d'email).
+// Le jeton est dans le fragment (#) : jamais envoyé à un serveur ni gardé dans les journaux. Lu une fois puis effacé de l'adresse.
+export const consumeEmailLink = () => {
+  const m = /^#(reset|verify)=([A-Za-z0-9_-]{20,100})$/.exec(window.location.hash)
+  if (!m) return null
+  window.history.replaceState(null, '', window.location.pathname)
+  return { kind: m[1], token: m[2] }
+}

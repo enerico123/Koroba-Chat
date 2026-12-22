@@ -37,6 +37,11 @@ const passwordLimiter = rateLimit({
   skipSuccessfulRequests: true
 })
 
+// Mot de passe oublié : chaque demande compte (5 / 15 min / IP) → pas d'envoi de mails en rafale
+const forgotLimiter = rateLimit(
+  options(15 * 60 * 1000, num(process.env.FORGOT_RATE_MAX, 5), 'Trop de demandes, réessaie dans 15 minutes')
+)
+
 // Envoi de photos : 120 / 10 min / IP
 const uploadLimiter = rateLimit(
   options(10 * 60 * 1000, num(process.env.UPLOAD_RATE_MAX, 120), 'Trop de photos envoyées, réessaie dans un instant')
@@ -59,4 +64,4 @@ const createSocketLimiter = (max = 20, windowMs = 10 * 1000) => {
   }
 }
 
-module.exports = { apiLimiter, loginLimiter, googleLimiter, passwordLimiter, uploadLimiter, registerLimiter, createSocketLimiter }
+module.exports = { apiLimiter, loginLimiter, googleLimiter, passwordLimiter, forgotLimiter, uploadLimiter, registerLimiter, createSocketLimiter }

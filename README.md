@@ -16,7 +16,7 @@ Elle s'utilise dans le navigateur **et s'installe sur l'écran d'accueil du tél
 **Compte**
 - Inscription / connexion (mot de passe bcrypt) ou **Connexion avec Google** ([docs/GOOGLE.md](docs/GOOGLE.md))
 - Photo de profil, changement de pseudo et de mot de passe (les autres appareils sont déconnectés)
-- Mot de passe oublié : réinitialisation depuis le serveur ([docs/ADMIN.md](docs/ADMIN.md))
+- **Mot de passe oublié** : lien par email (valable 30 min, une seule fois) et **confirmation d'email** à l'inscription ([docs/EMAIL.md](docs/EMAIL.md)) ; en secours, réinitialisation depuis le serveur ([docs/ADMIN.md](docs/ADMIN.md))
 - Thème clair / sombre / automatique
 
 **Mobile** ([docs/MOBILE.md](docs/MOBILE.md))
@@ -82,6 +82,7 @@ Générer un secret : `node -e "console.log(require('crypto').randomBytes(32).to
 |---|---|---|
 | `JWT_SECRET` | oui | Secret de signature des sessions (le serveur refuse de démarrer sans) |
 | `GOOGLE_CLIENT_ID` | non | Active « Continuer avec Google » |
+| `APP_URL`, `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | non | Active les emails (mot de passe oublié, confirmation) : [docs/EMAIL.md](docs/EMAIL.md) |
 | `ALLOW_REGISTRATION` | non | `false` ferme les inscriptions (Google compris) |
 | `ATTACHMENTS_MAX_MB` | non | Place maximale des photos (5120 = 5 Go par défaut) |
 | `PORT`, `HOST`, `DB_PATH`, `TRUST_PROXY`, `CORS_ORIGIN` | non | Réglages de production |
@@ -97,6 +98,7 @@ Toutes les routes sauf `/auth/*` demandent `Authorization: Bearer <jeton>`. Les 
 |---|---|
 | `POST /auth/register`, `POST /auth/login` | Création de compte / connexion |
 | `GET /auth/config`, `POST /auth/google`, `POST /auth/google/redirect` | Connexion avec Google |
+| `POST /auth/forgot`, `POST /auth/reset`, `POST /auth/verify`, `POST /auth/resend-verification` | Mot de passe oublié, nouveau mot de passe, confirmation d'email |
 | `GET /users/search?q=`, `GET /users/contacts`, `GET /users/:id` | Trouver quelqu'un (3 lettres min.), mes contacts, un profil |
 | `PUT /users/:id`, `POST /users/me/password` | Changer son pseudo / son mot de passe |
 | `PUT /users/me/avatar`, `DELETE /users/me/avatar`, `GET /users/:id/avatar` | Photo de profil (JPEG ≤ 100 Ko) |
