@@ -14,6 +14,8 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="format-detection" content="telephone=no" />
     <title>Koroba Chat</title>
+    <!-- Thème posé avant l'affichage (évite un flash clair/sombre) : voir src/lib/theme.js -->
+    <script>try{document.documentElement.dataset.theme=localStorage.getItem('koroba.theme')||'auto'}catch(e){}</script>
   </head>
   <body>
     <div id="root">

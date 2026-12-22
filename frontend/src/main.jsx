@@ -4,6 +4,9 @@ import App from './App'
 import './styles/theme.css'
 import './styles/base.css'
 import './styles/mobile.css'
+import { initTheme } from './lib/theme'
+
+initTheme()
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

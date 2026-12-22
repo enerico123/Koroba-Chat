@@ -4,6 +4,7 @@ import Modal from './Modal'
 import Avatar from './Avatar'
 import { useApp } from '../state/AppContext'
 import { photoToAvatar } from '../lib/image'
+import ThemeSwitch from './ThemeSwitch'
 import './ProfileModal.css'
 
 export default function ProfileModal({ onClose }) {
@@ -106,6 +107,11 @@ export default function ProfileModal({ onClose }) {
         )}
       </div>
       {error && <p className="error-text">{error}</p>}
+
+      <section className="profile-section">
+        <h4>Apparence</h4>
+        <ThemeSwitch />
+      </section>
 
       <form className="profile-section" onSubmit={saveName}>
         <h4>Pseudo</h4>
