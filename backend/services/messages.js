@@ -1,4 +1,4 @@
-const db = require('../database')
+const { run, get } = require('./db')
 const { isMember } = require('./membership')
 const { cleanMessage, parseId } = require('./validate')
 
@@ -9,18 +9,6 @@ class HttpError extends Error {
     this.status = status
   }
 }
-
-const run = (sql, params) =>
-  new Promise((resolve, reject) => {
-    db.run(sql, params, function (err) {
-      err ? reject(err) : resolve(this)
-    })
-  })
-
-const get = (sql, params) =>
-  new Promise((resolve, reject) => {
-    db.get(sql, params, (err, row) => (err ? reject(err) : resolve(row)))
-  })
 
 // Point d'entrée UNIQUE pour créer un message (REST et WebSocket passent par là) :
 // valide, vérifie l'appartenance, enregistre le message,
@@ -39,6 +27,12 @@ const createMessage = async ({ conversationId, senderId, content }) => {
   const inserted = await run(
     'INSERT INTO messages (conversation_id, sender_id, content) VALUES (?, ?, ?)',
     [convId, senderId, text]
+  )
+
+  // Envoyer un message = avoir tout lu jusque-là dans cette conversation
+  await run(
+    'UPDATE conversation_members SET last_read_message_id = MAX(last_read_message_id, ?) WHERE conversation_id = ? AND user_id = ?',
+    [inserted.lastID, convId, senderId]
   )
 
   const row = await get(

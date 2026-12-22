@@ -1,0 +1,79 @@
+const { get, all, run } = require('./db')
+
+// Colonnes communes : conversation + état du user courant (non lus, dernier message)
+const SELECT_CONVERSATIONS = `
+  SELECT c.id, c.name, c.is_group, c.created_by, c.created_at,
+         cm.is_admin, cm.last_read_message_id,
+         (SELECT COUNT(*) FROM messages m
+            WHERE m.conversation_id = c.id AND m.id > cm.last_read_message_id
+              AND m.sender_id != @me AND m.is_deleted = 0) AS unread_count,
+         lm.id AS lm_id, substr(lm.content, 1, 140) AS lm_content, lm.created_at AS lm_created_at,
+         lm.sender_id AS lm_sender_id, lm.is_deleted AS lm_deleted, lu.username AS lm_username
+  FROM conversations c
+  JOIN conversation_members cm ON cm.conversation_id = c.id AND cm.user_id = @me
+  LEFT JOIN messages lm ON lm.id = (SELECT MAX(id) FROM messages WHERE conversation_id = c.id)
+  LEFT JOIN users lu ON lu.id = lm.sender_id
+`
+
+const shape = (row) => ({
+  id: row.id,
+  name: row.name,
+  is_group: !!row.is_group,
+  created_by: row.created_by,
+  created_at: row.created_at,
+  is_admin: !!row.is_admin,
+  last_read_message_id: row.last_read_message_id,
+  unread_count: row.unread_count,
+  last_message: row.lm_id
+    ? {
+        id: row.lm_id,
+        sender_id: row.lm_sender_id,
+        username: row.lm_username,
+        content: row.lm_deleted ? null : row.lm_content,
+        is_deleted: !!row.lm_deleted,
+        created_at: row.lm_created_at
+      }
+    : null
+})
+
+// Les paramètres nommés (@me) ne sont pas pratiques avec sqlite3 + sous-requêtes : on remplace par ?
+const withMe = (sql, me, extra = []) => {
+  const count = (sql.match(/@me/g) || []).length
+  return { sql: sql.replace(/@me/g, '?'), params: [...Array(count).fill(me), ...extra] }
+}
+
+// Toutes les conversations d'un user, la plus récemment active en premier
+const listConversations = async (userId) => {
+  const { sql, params } = withMe(
+    `${SELECT_CONVERSATIONS} ORDER BY COALESCE(lm.created_at, c.created_at) DESC, c.id DESC`,
+    userId
+  )
+  return (await all(sql, params)).map(shape)
+}
+
+// Une conversation vue par un user (null s'il n'en est pas membre)
+const getConversationFor = async (conversationId, userId) => {
+  const { sql, params } = withMe(`${SELECT_CONVERSATIONS} WHERE c.id = ?`, userId, [conversationId])
+  const row = await get(sql, params)
+  return row ? shape(row) : null
+}
+
+// Avance le curseur de lecture (jamais en arrière, jamais au-delà du dernier message)
+// Renvoie le nouveau curseur.
+const markRead = async (conversationId, userId, upToMessageId = null) => {
+  const latest = (await get('SELECT MAX(id) AS id FROM messages WHERE conversation_id = ?', [conversationId]))?.id || 0
+  const target = upToMessageId ? Math.min(upToMessageId, latest) : latest
+  await run(
+    `UPDATE conversation_members
+     SET last_read_message_id = MAX(last_read_message_id, ?)
+     WHERE conversation_id = ? AND user_id = ?`,
+    [target, conversationId, userId]
+  )
+  const row = await get(
+    'SELECT last_read_message_id FROM conversation_members WHERE conversation_id = ? AND user_id = ?',
+    [conversationId, userId]
+  )
+  return row.last_read_message_id
+}
+
+module.exports = { listConversations, getConversationFor, markRead }

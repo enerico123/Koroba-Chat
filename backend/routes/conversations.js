@@ -1,26 +1,10 @@
 const express = require('express')
 const router = express.Router()
-const db = require('../database')
+const { run, get, all } = require('../services/db')
 const { isMember } = require('../services/membership')
 const { convRoom, userRoom } = require('../services/rooms')
 const { parseId, cleanConvName } = require('../services/validate')
-
-const run = (sql, params) =>
-  new Promise((resolve, reject) => {
-    db.run(sql, params, function (err) {
-      err ? reject(err) : resolve(this)
-    })
-  })
-
-const get = (sql, params) =>
-  new Promise((resolve, reject) => {
-    db.get(sql, params, (err, row) => (err ? reject(err) : resolve(row)))
-  })
-
-const all = (sql, params) =>
-  new Promise((resolve, reject) => {
-    db.all(sql, params, (err, rows) => (err ? reject(err) : resolve(rows)))
-  })
+const { listConversations, markRead } = require('../services/conversations')
 
 // Fait entrer les sockets déjà connectés d'un user dans la room de la conv,
 // et le prévient pour que sa sidebar se mette à jour.
@@ -29,18 +13,37 @@ const connectMember = (io, userId, conversationId) => {
   io.to(userRoom(userId)).emit('added_to_conversation', { conversationId })
 }
 
-// GET /conversations -> liste des conversations du user
+// GET /conversations -> mes conversations (non lus + dernier message), la plus récente d'abord
 router.get('/', async (req, res) => {
   try {
-    const conversations = await all(
-      `SELECT c.* FROM conversations c
-       JOIN conversation_members cm ON c.id = cm.conversation_id
-       WHERE cm.user_id = ?
-       ORDER BY c.id ASC`,
-      [req.user.id]
-    )
-    res.json(conversations)
+    res.json(await listConversations(req.user.id))
   } catch (err) {
+    console.error(err)
+    res.status(500).json({ error: 'Erreur serveur' })
+  }
+})
+
+// POST /conversations/:id/read -> marque comme lu (jusqu'à messageId, ou jusqu'au dernier message)
+router.post('/:id/read', async (req, res) => {
+  const conversationId = parseId(req.params.id)
+  if (!conversationId) return res.status(400).json({ error: 'Conversation invalide' })
+  const upTo = req.body?.messageId === undefined ? null : parseId(req.body.messageId)
+  if (req.body?.messageId !== undefined && !upTo) return res.status(400).json({ error: 'Message invalide' })
+
+  try {
+    if (!(await isMember(conversationId, req.user.id))) {
+      return res.status(404).json({ error: 'Conversation introuvable' })
+    }
+    const lastRead = await markRead(conversationId, req.user.id, upTo)
+
+    const io = req.app.get('io')
+    // Mes autres appareils remettent le compteur à zéro ; les membres voient "Vu"
+    io.to(userRoom(req.user.id)).emit('conversation_read', { conversationId, lastReadMessageId: lastRead })
+    io.to(convRoom(conversationId)).emit('read_receipt', { conversationId, userId: req.user.id, lastReadMessageId: lastRead })
+
+    res.json({ last_read_message_id: lastRead })
+  } catch (err) {
+    console.error(err)
     res.status(500).json({ error: 'Erreur serveur' })
   }
 })
@@ -136,9 +139,11 @@ router.post('/:id/members', async (req, res) => {
       return res.status(400).json({ error: 'Déjà membre du groupe' })
     }
 
+    // Le nouveau membre voit l'historique, mais rien n'y est "non lu" : son curseur démarre au dernier message
     await run(
-      'INSERT INTO conversation_members (conversation_id, user_id) VALUES (?, ?)',
-      [conversationId, targetId]
+      `INSERT INTO conversation_members (conversation_id, user_id, last_read_message_id)
+       VALUES (?, ?, COALESCE((SELECT MAX(id) FROM messages WHERE conversation_id = ?), 0))`,
+      [conversationId, targetId, conversationId]
     )
 
     connectMember(req.app.get('io'), targetId, conversationId)

@@ -17,4 +17,14 @@
 }
 .conv-item:hover { background: var(--surface-2); }
 .conv-item.active { background: var(--surface-3); }
+.conv-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.conv-top, .conv-bottom { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .conv-name { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conv-time { flex: none; font-size: 12px; color: var(--text-muted); }
+.conv-preview { flex: 1; min-width: 0; font-size: 13px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conv-item.unread .conv-name, .conv-item.unread .conv-preview { color: var(--text); font-weight: 600; }
+.conv-item.unread .conv-time { color: var(--accent); }
+.badge {
+  flex: none; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; display: grid; place-items: center;
+  background: var(--accent-strong); color: #fff; font-size: 12px; font-weight: 700;
+}
