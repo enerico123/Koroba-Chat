@@ -5,3 +5,4 @@
 .profile-section h4 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted); }
 .profile-section p { margin: 0; }
 .ok-text { color: var(--success); font-size: 13px; }
+.profile-logout { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; border: 1px solid var(--border); }
