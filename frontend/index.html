@@ -3,8 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content" />
-    <meta name="theme-color" content="#0d0f14" />
-    <meta name="description" content="Koroba Chat : messagerie instantanée entre amis" />
+    <meta name="theme-color" content="#0a0e19" />
+    <meta name="description" content="Koroba-Chat : messagerie instantanée entre amis" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -13,9 +13,9 @@
     <meta name="apple-mobile-web-app-title" content="Koroba" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="format-detection" content="telephone=no" />
-    <title>Koroba Chat</title>
+    <title>Koroba-Chat</title>
     <!-- Thème posé avant l'affichage (évite un flash clair/sombre) : voir src/lib/theme.js -->
-    <script>try{document.documentElement.dataset.theme=localStorage.getItem('koroba.theme')||'auto'}catch(e){}</script>
+    <script>try{var t=localStorage.getItem('koroba.theme');document.documentElement.dataset.theme=t==='light'||t==='dark'?t:matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'}catch(e){}</script>
   </head>
   <body>
     <div id="root">

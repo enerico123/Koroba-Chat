@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Bell, BellOff, LogOut, Search, SquarePen } from 'lucide-react'
+import { Bell, BellOff, Search, SquarePen, X } from 'lucide-react'
 import { useApp } from '../state/AppContext'
 import { formatListTime } from '../lib/format'
 import { previewText } from '../lib/preview'
@@ -14,7 +14,7 @@ import { convTitle } from '../lib/conversation'
 import './Sidebar.css'
 
 export default function Sidebar() {
-  const { me, conversations, activeId, setActiveId, onLogout, loaded, typingNames, presence, blockedIds } = useApp()
+  const { me, conversations, activeId, setActiveId, loaded, typingNames, presence, blockedIds } = useApp()
   const [showNew, setShowNew] = useState(false)
   const [showNotifs, setShowNotifs] = useState(false)
   const [showProfile, setShowProfile] = useState(false)
@@ -25,36 +25,45 @@ export default function Sidebar() {
     : conversations
 
   return (
-    <aside className="sidebar">
+    <aside className="sidebar glass">
       <div className="sidebar-header">
         <button className="avatar-btn" onClick={() => setShowProfile(true)} aria-label="Mon profil" title="Mon profil">
-          <Avatar name={me.username || '?'} userId={me.id} version={me.avatar_v} size={38} />
+          <Avatar name={me.username || '?'} userId={me.id} version={me.avatar_v} size={40} />
         </button>
-        <span className="sidebar-username">{me.username}</span>
-        <button className="icon-btn" onClick={() => setShowNew(true)} aria-label="Nouvelle discussion" title="Nouvelle discussion">
-          <SquarePen size={18} />
-        </button>
+        <span className="sidebar-space" />
         <button className="icon-btn" onClick={() => setShowNotifs(true)} aria-label="Notifications" title="Notifications">
-          <Bell size={18} />
+          <Bell size={20} />
         </button>
-        <button className="icon-btn" onClick={onLogout} aria-label="Se déconnecter" title="Se déconnecter">
-          <LogOut size={18} />
+        <button className="icon-btn" onClick={() => setShowNew(true)} aria-label="Nouvelle discussion" title="Nouvelle discussion">
+          <SquarePen size={20} />
         </button>
       </div>
+      <h1 className="sidebar-title">Discussions</h1>
 
       <VerifyEmailBanner />
       <InstallBanner />
 
       <div className="sidebar-search">
-        <Search size={15} />
-        <input placeholder="Rechercher une conversation" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <Search size={17} />
+        <input placeholder="Rechercher" aria-label="Rechercher une discussion" value={filter} autoComplete="off" autoCorrect="off"
+               enterKeyHint="search" onChange={(e) => setFilter(e.target.value)} />
+        {filter && <button type="button" onClick={() => setFilter('')} aria-label="Effacer"><X size={13} strokeWidth={3} /></button>}
       </div>
 
       <div className="conv-list">
-        {loaded && conversations.length === 0 && (
-          <p className="conv-empty muted">Aucune conversation.<br />Clique sur ✏️ pour en commencer une.</p>
+        {!loaded && (
+          <div className="skeleton conv-skeleton" aria-label="Chargement">
+            {[52, 68, 44, 60, 50].map((w, i) => <div key={i}><i /><span><i style={{ width: `${w}%` }} /><i style={{ width: `${w + 20}%` }} /></span></div>)}
+          </div>
         )}
-        {loaded && conversations.length > 0 && shown.length === 0 && <p className="conv-empty muted">Aucun résultat.</p>}
+        {loaded && conversations.length === 0 && (
+          <div className="conv-empty">
+            <strong>Aucune discussion</strong>
+            <p className="muted">Trouve tes amis par leur pseudo et écris-leur.</p>
+            <button className="btn btn-primary" onClick={() => setShowNew(true)}><SquarePen size={16} /> Nouvelle discussion</button>
+          </div>
+        )}
+        {loaded && conversations.length > 0 && shown.length === 0 && <p className="conv-empty muted">Aucun résultat pour « {filter.trim()} ».</p>}
         {shown.map((conv) => {
           const unread = conv.unread_count > 0 && conv.id !== activeId
           const typing = typingLabel(typingNames(conv.id).filter(Boolean))
@@ -62,7 +71,7 @@ export default function Sidebar() {
             <button key={conv.id} className={`conv-item ${conv.id === activeId ? 'active' : ''} ${unread ? 'unread' : ''}`}
                     onClick={() => setActiveId(conv.id)}>
               <Avatar name={convTitle(conv)} userId={conv.other_user?.id} convId={conv.is_group ? conv.id : undefined}
-                      version={conv.is_group ? conv.avatar_v : conv.other_user?.avatar_v} size={46}
+                      version={conv.is_group ? conv.avatar_v : conv.other_user?.avatar_v} size={52}
                       online={conv.other_user ? presence.online.has(conv.other_user.id) : undefined} />
               <span className="conv-main">
                 <span className="conv-top">

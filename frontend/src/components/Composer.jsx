@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { ImagePlus, Pencil, SendHorizontal, CornerUpLeft, Smile, X } from 'lucide-react'
+import { ArrowUp, Check, CornerUpLeft, Pencil, Plus, Smile, X } from 'lucide-react'
 import { useApp } from '../state/AppContext'
 import { photoToUpload } from '../lib/image'
 import EmojiPicker from './EmojiPicker'
+import Popover from './Popover'
 import { useIsTouch } from '../hooks/useMediaQuery'
 import './Composer.css'
 
@@ -18,6 +19,7 @@ export default function Composer({ conversationId, onSend, onTyping, replyTo, ed
   // Photo en préparation : { status: 'preparing' | 'uploading' | 'ready' | 'error', blob, width, height, previewUrl, id, error }
   const [photo, setPhoto] = useState(null)
   const photoInput = useRef(null)
+  const field = useRef(null)
   const photoReady = photo?.status === 'ready'
   const touch = useIsTouch()
   const ref = useRef(null)
@@ -140,10 +142,12 @@ export default function Composer({ conversationId, onSend, onTyping, replyTo, ed
     }
   }
 
+  const canSend = editing ? !!text.trim() : (!!text.trim() || photoReady) && (!photo || photoReady)
+
   return (
     <div className="composer-wrap">
       {(editing || replyTo) && (
-        <div className="composer-context">
+        <div className="composer-context glass">
           {editing ? <Pencil size={16} /> : <CornerUpLeft size={16} />}
           <div className="composer-context-text">
             <strong>{editing ? 'Modifier le message' : `Réponse à ${replyTo.username}`}</strong>
@@ -152,9 +156,9 @@ export default function Composer({ conversationId, onSend, onTyping, replyTo, ed
           <button className="icon-btn" onClick={cancelContext} aria-label="Annuler"><X size={17} /></button>
         </div>
       )}
-      {error && <p className="error-text composer-error">{error}</p>}
+      {error && <p className="error-text composer-error glass" role="alert">{error}</p>}
       {photo && (
-        <div className="composer-photo">
+        <div className="composer-photo glass">
           <div className="composer-photo-thumb">
             {photo.previewUrl ? <img src={photo.previewUrl} alt="Photo à envoyer" /> : null}
             {(photo.status === 'preparing' || photo.status === 'uploading') && <span className="composer-photo-spin" aria-hidden="true" />}
@@ -171,23 +175,29 @@ export default function Composer({ conversationId, onSend, onTyping, replyTo, ed
       )}
       <div className="composer">
         <input ref={photoInput} type="file" accept="image/*" hidden onChange={choosePhoto} />
-        <button className="icon-btn" onClick={() => photoInput.current.click()} aria-label="Envoyer une photo" title="Envoyer une photo"
+        <button className="icon-btn composer-add glass" onClick={() => photoInput.current.click()} aria-label="Envoyer une photo" title="Envoyer une photo"
                 type="button" disabled={!!editing || photo?.status === 'preparing' || photo?.status === 'uploading'}>
-          <ImagePlus size={21} />
+          <Plus size={24} />
         </button>
-        <div className="composer-emoji">
-          <button className="icon-btn" onClick={() => setShowEmoji(o => !o)} aria-label="Emojis" title="Emojis" type="button">
-            <Smile size={21} />
-          </button>
-          {showEmoji && <EmojiPicker className="composer-picker" onPick={insertEmoji} onClose={() => setShowEmoji(false)} />}
-        </div>
+        <div className="composer-field glass" ref={field}>
         <textarea ref={ref} rows={1} value={text} maxLength={MAX_LENGTH}
                   placeholder={editing ? 'Modifier le message…' : 'Écrire un message…'}
                   onChange={(e) => { setText(e.target.value); resize(); if (!editing) signalTyping(e.target.value.trim().length > 0) }}
                   onBlur={() => signalTyping(false)} onKeyDown={onKeyDown} />
-        <button className="send-btn" onClick={send} disabled={editing ? !text.trim() : !(text.trim() || photoReady) || (!!photo && !photoReady)} aria-label={editing ? 'Enregistrer' : 'Envoyer'}>
-          <SendHorizontal size={20} />
-        </button>
+          <button className="icon-btn composer-emoji" onMouseDown={(e) => e.preventDefault()} onClick={() => setShowEmoji(o => !o)} aria-label="Emojis" title="Emojis" type="button">
+            <Smile size={22} />
+          </button>
+          {showEmoji && (
+            <Popover anchor={field} side="top" align="right" className="emoji-pop" label="Emojis" onClose={() => setShowEmoji(false)}>
+              <EmojiPicker onPick={insertEmoji} />
+            </Popover>
+          )}
+          {/* preventDefault : le champ garde le focus, le clavier du téléphone reste ouvert */}
+          <button className={`send-btn ${canSend ? 'on' : ''}`} type="button" onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()}
+                  onClick={send} disabled={!canSend} aria-label={editing ? 'Enregistrer' : 'Envoyer'}>
+            {editing ? <Check size={19} strokeWidth={2.6} /> : <ArrowUp size={20} strokeWidth={2.6} />}
+          </button>
+        </div>
       </div>
     </div>
   )

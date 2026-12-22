@@ -31,7 +31,7 @@ export default function ResetForm({ token, onDone, onCancel }) {
 
   return (
     <div className="auth-page">
-      <form className="auth-card" onSubmit={submit}>
+      <form className="auth-card glass-thick" onSubmit={submit}>
         <div className="auth-logo"><KeyRound size={28} /></div>
         <h1>Nouveau mot de passe</h1>
         <p className="muted">Choisis un mot de passe d'au moins 6 caractères. Tes autres appareils seront déconnectés.</p>

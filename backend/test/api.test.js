@@ -1390,3 +1390,18 @@ test('pages publiques : confidentialité et support, lisibles sans compte', asyn
     assert.ok(html.includes('contact@koroba.test')) // SUPPORT_EMAIL
   }
 })
+
+test("messages : la version de l'avatar de l'auteur accompagne chaque message", async () => {
+  const a = await register('av_msg')
+  const b = await register('av_msg2')
+  const conv = (await call('POST', '/conversations', { token: a.token, body: { is_group: false, members: [b.userId] } })).data
+  const sa = await connect(a.token)
+  const { message } = await emitAck(sa, 'send_message', { conversationId: conv.id, content: 'coucou' })
+  assert.equal(message.sender_avatar_v, null) // pas de photo de profil
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 1), Buffer.from([0xff, 0xd9])])
+  const put = await fetch(BASE + '/users/me/avatar', { method: 'PUT', headers: { Authorization: `Bearer ${a.token}`, 'Content-Type': 'image/jpeg' }, body: jpeg })
+  assert.equal(put.status, 200)
+  const { avatar_v } = await put.json()
+  const page = (await call('GET', `/messages/${conv.id}`, { token: b.token })).data
+  assert.equal(page.messages.at(-1).sender_avatar_v, avatar_v)
+})

@@ -55,7 +55,7 @@ export default function AuthForm({ mode, onSuccess, onSwitch, initialError = nul
   if (forgot) {
     return (
       <div className="auth-page">
-        <form className="auth-card" onSubmit={submitForgot}>
+        <form className="auth-card glass-thick" onSubmit={submitForgot}>
           <div className="auth-logo"><MessageCircle size={30} /></div>
           <h1>Mot de passe oublié</h1>
           {sent ? (
@@ -79,9 +79,9 @@ export default function AuthForm({ mode, onSuccess, onSwitch, initialError = nul
 
   return (
     <div className="auth-page">
-      <form className="auth-card" onSubmit={submit}>
+      <form className="auth-card glass-thick" onSubmit={submit}>
         <div className="auth-logo"><MessageCircle size={30} /></div>
-        <h1>Koroba Chat</h1>
+        <h1>Koroba-Chat</h1>
         <p className="muted">{isRegister ? 'Crée ton compte' : 'Content de te revoir'}</p>
 
         {isRegister && (

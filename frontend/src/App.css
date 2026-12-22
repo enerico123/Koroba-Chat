@@ -1,2 +1,3 @@
-.app-layout { display: grid; grid-template-columns: 340px minmax(0, 1fr); height: 100dvh; }
+/* Ordinateur : la liste est un panneau de verre flottant, la discussion occupe le reste sur le fond */
+.app-layout { display: grid; grid-template-columns: 348px minmax(0, 1fr); height: 100dvh; padding: 12px 0 12px 12px; }
 .app-layout > * { min-width: 0; }

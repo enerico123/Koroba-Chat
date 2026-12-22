@@ -4,7 +4,7 @@ const TYPING_TTL_MS = 5000
 
 // "X écrit…" : état éphémère par conversation. Une frappe expire seule au bout de 5 s
 // (si l'autre perd la connexion, on ne reste pas bloqué sur "écrit…").
-export const useTyping = (socket) => {
+export const useTyping = (socket, meId, blockedIds) => {
   const [typing, setTyping] = useState({}) // { [conversationId]: { [userId]: { username, until } } }
 
   useEffect(() => {
@@ -53,10 +53,12 @@ export const useTyping = (socket) => {
     }
   }, [socket])
 
-  // Pseudos des gens qui écrivent dans cette conversation
+  // Pseudos des gens qui écrivent dans cette conversation (ni moi depuis un autre appareil, ni une personne bloquée)
   const typingNames = useCallback(
-    (conversationId) => Object.values(typing[conversationId] || {}).map((t) => t.username),
-    [typing]
+    (conversationId) => Object.entries(typing[conversationId] || {})
+      .filter(([id]) => Number(id) !== meId && !blockedIds.has(Number(id)))
+      .map(([, t]) => t.username),
+    [typing, meId, blockedIds]
   )
 
   const sendTyping = useCallback(

@@ -38,13 +38,13 @@ export default function ReportModal({ message, onClose }) {
       {done ? (
         <>
           <p>Merci, le signalement a été envoyé. Il sera examiné. Tu peux aussi bloquer {message.username} pour ne plus voir ses messages.</p>
-          <div className="modal-row" style={{ justifyContent: 'flex-end' }}>
+          <div className="modal-actions">
             <button className="btn btn-primary" onClick={onClose}>OK</button>
           </div>
         </>
       ) : (
         <form onSubmit={submit} className="report-form">
-          <p className="muted small">Message de {message.username}. Il ne sera pas prévenu.</p>
+          <p className="muted small">Message de {message.username}. Cette personne ne sera pas prévenue.</p>
           {REASONS.map(([value, label]) => (
             <label key={value} className="report-reason">
               <input type="radio" name="reason" value={value} checked={reason === value} onChange={() => setReason(value)} />
@@ -53,7 +53,7 @@ export default function ReportModal({ message, onClose }) {
           ))}
           <textarea rows={2} maxLength={500} placeholder="Précision (facultatif)" value={details} onChange={(e) => setDetails(e.target.value)} />
           {error && <p className="error-text">{error}</p>}
-          <div className="modal-row" style={{ justifyContent: 'flex-end' }}>
+          <div className="modal-actions">
             <button type="button" className="btn btn-ghost" onClick={onClose}>Annuler</button>
             <button className="btn btn-primary" disabled={!reason || busy}>Envoyer le signalement</button>
           </div>

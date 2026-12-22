@@ -1,10 +1,10 @@
 .avatar { position: relative; display: inline-block; flex: none; border-radius: 50%; }
 .avatar img, .avatar-fallback {
   width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: flex;
-  align-items: center; justify-content: center; color: #fff; font-weight: 600; user-select: none;
+  align-items: center; justify-content: center; color: #fff; font-weight: 600; letter-spacing: 0; user-select: none;
 }
-.avatar-dot {
-  position: absolute; right: -1px; bottom: -1px; width: 28%; height: 28%; min-width: 9px; min-height: 9px;
-  border-radius: 50%; background: var(--text-muted); border: 2px solid var(--surface); display: none;
-}
-.avatar-dot.on { display: block; background: var(--success); }
+.avatar-fallback { background-image: linear-gradient(160deg, rgba(255, 255, 255, 0.16), rgba(0, 0, 0, 0.2)); }
+.avatar img { animation: img-in 0.25s; }
+@keyframes img-in { from { opacity: 0; } }
+.avatar-dot { position: absolute; right: 0; bottom: 0; width: 27%; height: 27%; min-width: 11px; min-height: 11px; border-radius: 50%; background: #2fcf7c; border: 2px solid var(--dot-ring); transform: scale(0); transition: transform 0.35s var(--bounce); }
+.avatar-dot.on { transform: none; }

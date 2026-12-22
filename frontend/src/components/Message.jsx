@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { memo, useCallback, useRef, useState } from 'react'
 import { AlertCircle, Ban, Clock, Copy, CornerUpLeft, Flag, MoreHorizontal, Pencil, SmilePlus, Trash2 } from 'lucide-react'
 import { formatHour, parseServerDate } from '../lib/format'
 import Photo from './Photo'
@@ -9,6 +9,8 @@ import ReactionPicker from './ReactionPicker'
 import MessageSheet from './MessageSheet'
 import { useIsTouch } from '../hooks/useMediaQuery'
 import { useLongPress } from '../hooks/useLongPress'
+import { useSwipeReply } from '../hooks/useSwipeReply'
+import Avatar from './Avatar'
 import { useApp } from '../state/AppContext'
 import './Message.css'
 
@@ -22,7 +24,12 @@ const renderText = (text) =>
       : part
   )
 
-export default function Message({ message, mine, meId, showSender, canDelete, onReply, onEdit, onDelete, onJump, onReact }) {
+// Un à trois emojis seuls : affichés en grand, sans bulle
+const EMOJI = String.raw`(?:\p{Regional_Indicator}{2}|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})*(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})*)*)`
+const BIG_EMOJI_RE = new RegExp(`^\\s*(?:${EMOJI}\\s*){1,3}$`, 'u')
+
+// first / last : place dans une suite de messages du même auteur ; withAvatar : groupe, on réserve la place de l'avatar
+function Message({ message, mine, meId, first, last, fresh, withAvatar, showSender, canDelete, onReply, onEdit, onDelete, onJump, onReact }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -32,13 +39,17 @@ export default function Message({ message, mine, meId, showSender, canDelete, on
   const [blocking, setBlocking] = useState(false)
   const openSheet = useCallback(() => setSheetOpen(true), [])
   const press = useLongPress(openSheet, { enabled: touch && !message.is_deleted && message.type !== 'system' && !message.local })
+  const canAct = !message.is_deleted && !message.local && message.type !== 'system'
+  const swipe = useSwipeReply(() => onReply(message), touch && canAct)
+  const reactBtn = useRef(null)
+  const moreBtn = useRef(null)
   const date = parseServerDate(message.created_at)
 
   // Double clic / double appui sur un message : ❤️ (une seule fois, sans jamais retirer le cœur déjà posé)
   const lastTap = useRef(0)
   const [heartPop, setHeartPop] = useState(false)
   const onBubbleClick = (e) => {
-    if (message.is_deleted || message.local || e.target.closest('a, button')) return
+    if (message.is_deleted || message.local || !e.currentTarget.contains(e.target) || e.target.closest('a, button')) return
     const now = Date.now()
     if (now - lastTap.current > 350) { lastTap.current = now; return }
     lastTap.current = 0
@@ -53,6 +64,7 @@ export default function Message({ message, mine, meId, showSender, canDelete, on
 
   const deleted = message.is_deleted
   const quote = message.reply_to
+  const bigEmoji = !deleted && !quote && !message.attachment && BIG_EMOJI_RE.test(message.content || '')
 
   const items = [
     { label: 'Répondre', icon: <CornerUpLeft size={16} />, onClick: () => onReply(message) },
@@ -66,11 +78,11 @@ export default function Message({ message, mine, meId, showSender, canDelete, on
   const actions = !deleted && !message.local && (
     <div className={`msg-actions ${menuOpen || pickerOpen ? 'open' : ''}`}>
       <div className="msg-more">
-        <button className="icon-btn" aria-label="Réagir" title="Réagir" onClick={() => setPickerOpen(o => !o)}>
+        <button className="icon-btn" ref={reactBtn} aria-label="Réagir" title="Réagir" onClick={() => setPickerOpen(o => !o)}>
           <SmilePlus size={16} />
         </button>
         {pickerOpen && (
-          <ReactionPicker align={mine ? 'right' : 'left'} onClose={() => setPickerOpen(false)}
+          <ReactionPicker anchor={reactBtn} align={mine ? 'right' : 'left'} onClose={() => setPickerOpen(false)}
                           onPick={(emoji) => onReact(message, emoji)} />
         )}
       </div>
@@ -78,21 +90,24 @@ export default function Message({ message, mine, meId, showSender, canDelete, on
         <CornerUpLeft size={16} />
       </button>
       <div className="msg-more">
-        <button className="icon-btn" aria-label="Plus d'actions" title="Plus d'actions" onClick={() => setMenuOpen(o => !o)}>
+        <button className="icon-btn" ref={moreBtn} aria-label="Plus d'actions" title="Plus d'actions" onClick={() => setMenuOpen(o => !o)}>
           <MoreHorizontal size={16} />
         </button>
-        {menuOpen && <MessageMenu items={items} align={mine ? 'right' : 'left'} onClose={() => setMenuOpen(false)} />}
+        {menuOpen && <MessageMenu items={items} anchor={moreBtn} align={mine ? 'right' : 'left'} onClose={() => setMenuOpen(false)} />}
       </div>
     </div>
   )
 
   return (
-    <div className={`msg-row ${mine ? 'mine' : 'other'} ${message.local ? 'local' : ''}`} data-msg-id={message.id}>
+    <div className={`msg-row ${mine ? 'mine' : 'other'} ${message.local ? 'local' : ''} ${first ? 'first' : ''} ${last ? 'last' : ''} ${fresh ? 'fresh' : ''}`}
+         data-msg-id={message.id} {...swipe}>
+      {touch && canAct && <span className="swipe-hint" aria-hidden="true"><CornerUpLeft size={17} /></span>}
+      {withAvatar && <span className="msg-avatar">{last && <Avatar name={message.username} userId={message.sender_id} version={message.sender_avatar_v} size={30} />}</span>}
       <div className="msg-col">
         {showSender && <span className="msg-sender">{message.username}</span>}
         <div className="msg-line">
           {mine && actions}
-          <div className={`msg-bubble ${deleted ? 'deleted' : ''} ${!deleted && message.attachment ? 'has-photo' : ''}`} {...press} onClick={onBubbleClick}
+          <div className={`msg-bubble ${deleted ? 'deleted' : ''} ${!deleted && message.attachment ? 'has-photo' : ''} ${bigEmoji ? 'big-emoji' : ''}`} {...press} onClick={onBubbleClick}
                title={date ? date.toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' }) : undefined}>
             {quote && !deleted && (
               <button className="msg-quote" onClick={() => onJump(quote.id)}>
@@ -141,7 +156,7 @@ export default function Message({ message, mine, meId, showSender, canDelete, on
       {reporting && <ReportModal message={message} onClose={() => setReporting(false)} />}
       {blocking && (
         <ConfirmModal title={`Bloquer ${message.username} ?`} danger confirmLabel="Bloquer"
-                      message="Tu ne verras plus ses messages et il ne pourra plus t'écrire en privé. Tu peux le débloquer à tout moment dans Mon profil."
+                      message="Tu ne verras plus ses messages, et cette personne ne pourra plus t'écrire en privé. Tu peux la débloquer à tout moment dans Mon profil."
                       onClose={() => setBlocking(false)} onConfirm={() => block(message.sender_id)} />
       )}
       {sheetOpen && (
@@ -151,3 +166,5 @@ export default function Message({ message, mine, meId, showSender, canDelete, on
     </div>
   )
 }
+
+export default memo(Message)

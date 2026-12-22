@@ -62,7 +62,7 @@ export default function GroupInfoModal({ conversation, onClose }) {
 
   const status = (m) => {
     if (m.id === me.id || presence.online.has(m.id)) return 'en ligne'
-    return `vu ${formatLastSeen(presence.lastSeen[m.id] || m.last_seen, now)}`
+    return formatLastSeen(presence.lastSeen[m.id] || m.last_seen, now)
   }
 
   return (
@@ -105,7 +105,7 @@ export default function GroupInfoModal({ conversation, onClose }) {
             <Avatar name={m.username} userId={m.id} version={m.avatar_v} size={38} online={m.id === me.id || presence.online.has(m.id)} />
             <div className="member-main">
               <span className="member-name">
-                {m.username}{m.id === me.id && <span className="muted"> (vous)</span>}
+                {m.username}{m.id === me.id && <span className="muted"> (toi)</span>}
                 {m.is_creator ? <span className="tag">Créateur</span> : m.is_admin && <span className="tag">Admin</span>}
               </span>
               <span className="member-status muted">{status(m)}</span>

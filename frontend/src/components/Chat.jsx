@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, Bell, BellOff, Search, UserPlus } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Bell, BellOff, ChevronLeft, MessageCircle, Search } from 'lucide-react'
 import { useApp } from '../state/AppContext'
 import { typingLabel } from '../hooks/useTyping'
 import { useNow } from '../hooks/useNow'
@@ -10,7 +10,6 @@ import { useMobileNavigation } from '../hooks/useMobileNavigation'
 import Avatar from './Avatar'
 import MessageList from './MessageList'
 import Composer from './Composer'
-import AddMemberModal from './AddMemberModal'
 import GroupInfoModal from './GroupInfoModal'
 import ConfirmModal from './ConfirmModal'
 import SearchPanel from './SearchPanel'
@@ -18,7 +17,6 @@ import './Chat.css'
 
 export default function Chat() {
   const { active, me, presence, typingNames, sendTyping, focusTarget, clearFocusTarget, setMuted, blockedIds, unblock } = useApp()
-  const [showAdd, setShowAdd] = useState(false)
   const [showInfo, setShowInfo] = useState(false)
   const now = useNow()
   const goBack = useMobileNavigation()
@@ -52,14 +50,33 @@ export default function Chat() {
 
   const startReply = useCallback((message) => { setEditing(null); setReplyTo(message) }, [])
   const startEdit = useCallback((message) => { setReplyTo(null); setEditing(message) }, [])
+  const onReact = useCallback((message, emoji) => react(message.id, emoji), [react])
   const cancelContext = useCallback(() => { setReplyTo(null); setEditing(null) }, [])
   const editLast = useCallback(() => {
     const mine = [...messages].reverse().find(m => m.sender_id === me.id && m.type === 'text' && !m.is_deleted && !m.local)
     if (mine) startEdit(mine)
   }, [messages, me.id, startEdit])
 
+  // Hauteur de la zone de saisie (elle grandit avec le texte) : la liste défile dessous et s'arrête juste au-dessus
+  const chat = useRef(null)
+  const foot = useRef(null)
+  useLayoutEffect(() => {
+    if (!foot.current) return
+    const measure = () => chat.current?.style.setProperty('--foot-h', `${foot.current?.offsetHeight || 0}px`)
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(foot.current)
+    return () => ro.disconnect()
+  }, [active?.id])
+
   if (!active) {
-    return <div className="chat-empty muted">Choisis une conversation pour commencer 💬</div>
+    return (
+      <div className="chat-empty">
+        <span className="chat-empty-icon glass"><MessageCircle size={34} /></span>
+        <strong>Tes discussions sont ici</strong>
+        <p className="muted">Choisis-en une dans la liste, ou commences-en une nouvelle.</p>
+      </div>
+    )
   }
 
   const typing = typingLabel(typingNames(active.id).filter(Boolean))
@@ -71,16 +88,16 @@ export default function Chat() {
   } else if (other) {
     subtitle = presence.online.has(other.id)
       ? 'en ligne'
-      : `vu ${formatLastSeen(presence.lastSeen[other.id] || other.last_seen, now)}`
+      : formatLastSeen(presence.lastSeen[other.id] || other.last_seen, now)
   }
 
   return (
-    <section className="chat">
+    <section className={`chat ${showSearch ? 'searching' : ''}`} ref={chat}>
       <header className="chat-header">
-        <button className="icon-btn chat-back" onClick={goBack} aria-label="Retour aux discussions">
-          <ArrowLeft size={22} />
+        <button className="icon-btn chat-back glass" onClick={goBack} aria-label="Retour aux discussions">
+          <ChevronLeft size={26} />
         </button>
-        <button className="chat-title-btn" onClick={() => active.is_group && setShowInfo(true)} disabled={!active.is_group}
+        <button className="chat-title-btn glass" onClick={() => active.is_group && setShowInfo(true)} disabled={!active.is_group}
                 aria-label={active.is_group ? 'Infos du groupe' : undefined}>
           <Avatar name={convTitle(active)} userId={other?.id} convId={active.is_group ? active.id : undefined}
                   version={active.is_group ? active.avatar_v : other?.avatar_v} size={38} online={other ? presence.online.has(other.id) : undefined} />
@@ -89,6 +106,7 @@ export default function Chat() {
             {(typing || subtitle) && <span className={`chat-sub ${typing ? 'typing' : ''}`}>{typing || subtitle}</span>}
           </div>
         </button>
+        <div className="chat-tools glass">
         <button className="icon-btn" onClick={() => setShowSearch(o => !o)} aria-label="Rechercher" title="Rechercher dans les messages">
           <Search size={19} />
         </button>
@@ -97,23 +115,20 @@ export default function Chat() {
                 title={active.muted ? 'Réactiver les notifications' : 'Couper les notifications de cette discussion'}>
           {active.muted ? <BellOff size={19} /> : <Bell size={19} />}
         </button>
-        {active.is_group && active.is_admin && (
-          <button className="icon-btn" onClick={() => setShowAdd(true)} aria-label="Ajouter un membre" title="Ajouter un membre">
-            <UserPlus size={19} />
-          </button>
-        )}
+        </div>
       </header>
 
       <MessageList key={`list-${active.id}`} messages={messages} meId={me.id} isGroup={!!active.is_group} loading={loading}
                    unreadAfterId={unreadAfterId}
                    hasMoreBefore={hasMoreBefore} hasMoreAfter={hasMoreAfter} loadingOlder={loadingOlder} loadingNewer={loadingNewer}
                    onLoadOlder={loadOlder} onLoadNewer={loadNewer} onJumpToLatest={loadLatest} onJumpTo={goToMessage}
-                   focus={focus} onFocusDone={() => setFocus(null)}
+                   typing={!!typing} focus={focus} onFocusDone={() => setFocus(null)}
                    canDelete={(m) => m.sender_id === me.id || (active.is_group && active.is_admin)}
                    onReply={startReply} onEdit={startEdit} onDelete={setDeleting}
-                   onReact={(message, emoji) => react(message.id, emoji)} />
+                   onReact={onReact} />
+      <div className="chat-foot" ref={foot}>
       {!active.is_group && other && blockedIds.has(other.id) ? (
-        <div className="blocked-bar">
+        <div className="blocked-bar glass">
           <span>Tu as bloqué {other.username}.</span>
           <button className="btn" onClick={() => unblock(other.id)}>Débloquer</button>
         </div>
@@ -132,6 +147,7 @@ export default function Chat() {
                 }}
                 onTyping={(isTyping) => sendTyping(active.id, isTyping)} />
       )}
+      </div>
 
       {deleting && (
         <ConfirmModal title="Supprimer le message" danger confirmLabel="Supprimer"
@@ -143,7 +159,6 @@ export default function Chat() {
 
       {showSearch && <SearchPanel key={`search-${active.id}`} conversation={active} onClose={() => setShowSearch(false)} />}
       {showInfo && <GroupInfoModal conversation={active} onClose={() => setShowInfo(false)} />}
-      {showAdd && <AddMemberModal conversation={active} onClose={() => setShowAdd(false)} />}
     </section>
   )
 }

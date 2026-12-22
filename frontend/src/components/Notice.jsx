@@ -9,7 +9,7 @@ export default function Notice({ notice, onClose }) {
     return () => clearTimeout(t)
   }, [notice, onClose])
   return (
-    <div className={`app-notice ${notice.type}`} role="status" onClick={onClose}>
+    <div className={`app-notice glass-thick ${notice.type}`} role="status" onClick={onClose}>
       {notice.type === 'ok' ? <CheckCircle2 size={17} /> : <AlertCircle size={17} />}
       <span>{notice.text}</span>
     </div>
