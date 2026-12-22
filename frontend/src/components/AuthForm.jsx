@@ -1,17 +1,18 @@
 import { useState } from 'react'
 import { MessageCircle } from 'lucide-react'
 import { createApi } from '../api/client'
+import GoogleButton from './GoogleButton'
 import './Auth.css'
 
 const publicApi = createApi() // pas de token : on n'est pas encore connecté
 
 // Formulaire commun à la connexion et à l'inscription.
-export default function AuthForm({ mode, onSuccess, onSwitch }) {
+export default function AuthForm({ mode, onSuccess, onSwitch, initialError = null }) {
   const isRegister = mode === 'register'
   const [username, setUsername] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState(null)
+  const [error, setError] = useState(initialError)
   const [busy, setBusy] = useState(false)
 
   const submit = async (e) => {
@@ -52,6 +53,7 @@ export default function AuthForm({ mode, onSuccess, onSwitch }) {
         <button className="btn btn-primary" disabled={busy}>
           {busy ? '…' : isRegister ? "S'inscrire" : 'Se connecter'}
         </button>
+        <GoogleButton onSuccess={onSuccess} onError={setError} />
         <button type="button" className="btn btn-ghost" onClick={onSwitch}>
           {isRegister ? 'Déjà un compte ? Se connecter' : "Pas de compte ? S'inscrire"}
         </button>

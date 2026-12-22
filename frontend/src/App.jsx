@@ -4,7 +4,7 @@ import Sidebar from './components/Sidebar'
 import Chat from './components/Chat'
 import { AppProvider, useApp } from './state/AppContext'
 import { useViewportHeight } from './hooks/useViewportHeight'
-import { clearSession, readSession, saveSession } from './lib/session'
+import { clearSession, consumeGoogleReturn, readSession, saveSession } from './lib/session'
 import './App.css'
 
 // Écran principal : sur mobile on montre soit la liste, soit la discussion (classe has-chat)
@@ -20,7 +20,15 @@ function Shell() {
 
 function App() {
   useViewportHeight()
-  const [session, setSession] = useState(readSession)
+  // Retour d'une connexion Google par redirection : la session s'ouvre avant le premier affichage
+  const [googleReturn] = useState(consumeGoogleReturn)
+  const [session, setSession] = useState(() => {
+    if (googleReturn?.token) {
+      saveSession(googleReturn.token, googleReturn.userId)
+      return { token: googleReturn.token, userId: googleReturn.userId }
+    }
+    return readSession()
+  })
   const [mode, setMode] = useState('login')
 
   const login = (token, userId) => {
@@ -35,7 +43,7 @@ function App() {
 
   if (!session) {
     return (
-      <AuthForm key={mode} mode={mode} onSuccess={login}
+      <AuthForm key={mode} mode={mode} onSuccess={login} initialError={googleReturn?.error || null}
                 onSwitch={() => setMode(mode === 'login' ? 'register' : 'login')} />
     )
   }
