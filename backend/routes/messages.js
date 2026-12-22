@@ -1,24 +1,33 @@
 const express = require('express')
 const router = express.Router()
 const { isMember } = require('../services/membership')
-const { createMessage, editMessage, deleteMessage, getConversationMessages } = require('../services/messages')
+const { createMessage, editMessage, deleteMessage, getMessagePage } = require('../services/messages')
 const { convRoom } = require('../services/rooms')
 const { parseId } = require('../services/validate')
 const { toggleReaction } = require('../services/reactions')
 
-// GET /messages/:conversationId -> liste les messages (réservé aux membres)
+// GET /messages/:conversationId?limit=50&before=ID | after=ID | around=ID -> une page de l'historique (réservé aux membres)
 router.get('/:conversationId', async (req, res) => {
   const conversationId = parseId(req.params.conversationId)
   if (!conversationId) return res.status(400).json({ error: 'Conversation invalide' })
+
+  const { before, after, around, limit } = req.query
+  const given = [before, after, around].filter(v => v !== undefined)
+  if (given.length > 1) return res.status(400).json({ error: 'Utilise un seul de before, after, around' })
+  if (given.length === 1 && !parseId(given[0])) return res.status(400).json({ error: 'Identifiant de message invalide' })
 
   try {
     if (!(await isMember(conversationId, req.user.id))) {
       return res.status(403).json({ error: "Tu n'es pas membre de cette conversation" })
     }
-
-    res.json(await getConversationMessages(conversationId))
+    res.json(await getMessagePage(conversationId, {
+      limit,
+      before: parseId(before),
+      after: parseId(after),
+      around: parseId(around)
+    }))
   } catch (err) {
-    res.status(500).json({ error: 'Erreur serveur' })
+    fail(res, err)
   }
 })
 

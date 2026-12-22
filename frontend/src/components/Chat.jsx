@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { UserPlus } from 'lucide-react'
+import { Search, UserPlus } from 'lucide-react'
 import { useApp } from '../state/AppContext'
 import { typingLabel } from '../hooks/useTyping'
 import { useNow } from '../hooks/useNow'
@@ -12,20 +12,39 @@ import Composer from './Composer'
 import AddMemberModal from './AddMemberModal'
 import GroupInfoModal from './GroupInfoModal'
 import ConfirmModal from './ConfirmModal'
+import SearchPanel from './SearchPanel'
 import './Chat.css'
 
 export default function Chat() {
-  const { active, me, presence, typingNames, sendTyping } = useApp()
+  const { active, me, presence, typingNames, sendTyping, focusTarget, clearFocusTarget } = useApp()
   const [showAdd, setShowAdd] = useState(false)
   const [showInfo, setShowInfo] = useState(false)
   const now = useNow()
-  const { messages, loading, send, edit, remove, react } = useMessages(active?.id)
+  const {
+    messages, hasMoreBefore, hasMoreAfter, loading, loadingOlder, loadingNewer,
+    loadOlder, loadNewer, loadLatest, loadAround, send, edit, remove, react
+  } = useMessages(active?.id)
+  const [showSearch, setShowSearch] = useState(false)
+  const [focus, setFocus] = useState(null) // { id } : message vers lequel défiler une fois chargé
   const [replyTo, setReplyTo] = useState(null)
   const [editing, setEditing] = useState(null)
   const [deleting, setDeleting] = useState(null)
 
   // Changer de conversation abandonne la réponse / modification en cours
-  useEffect(() => { setReplyTo(null); setEditing(null); setDeleting(null) }, [active?.id])
+  useEffect(() => { setReplyTo(null); setEditing(null); setDeleting(null); setFocus(null) }, [active?.id])
+
+  // Aller à un message (citation ou résultat de recherche) : on charge la fenêtre autour de lui
+  const goToMessage = useCallback(async (messageId) => {
+    if (await loadAround(messageId)) setFocus({ id: messageId })
+  }, [loadAround])
+
+  // Clic sur un résultat de recherche : la conversation s'est ouverte, on saute au message
+  useEffect(() => {
+    if (!focusTarget || active?.id !== focusTarget.conversationId) return
+    const { messageId } = focusTarget
+    clearFocusTarget()
+    goToMessage(messageId)
+  }, [focusTarget, active?.id, clearFocusTarget, goToMessage])
   // Position de lecture au moment où on ouvre la conversation (le séparateur ne bouge plus ensuite)
   const unreadAfterId = useMemo(() => (active?.unread_count > 0 ? active.last_read_message_id : null), [active?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -64,6 +83,9 @@ export default function Chat() {
             {(typing || subtitle) && <span className={`chat-sub ${typing ? 'typing' : ''}`}>{typing || subtitle}</span>}
           </div>
         </button>
+        <button className="icon-btn" onClick={() => setShowSearch(o => !o)} aria-label="Rechercher" title="Rechercher dans les messages">
+          <Search size={19} />
+        </button>
         {active.is_group && active.is_admin && (
           <button className="icon-btn" onClick={() => setShowAdd(true)} aria-label="Ajouter un membre" title="Ajouter un membre">
             <UserPlus size={19} />
@@ -71,12 +93,15 @@ export default function Chat() {
         )}
       </header>
 
-      <MessageList key={active.id} messages={messages} meId={me.id} isGroup={!!active.is_group} loading={loading}
+      <MessageList key={`list-${active.id}`} messages={messages} meId={me.id} isGroup={!!active.is_group} loading={loading}
                    unreadAfterId={unreadAfterId}
+                   hasMoreBefore={hasMoreBefore} hasMoreAfter={hasMoreAfter} loadingOlder={loadingOlder} loadingNewer={loadingNewer}
+                   onLoadOlder={loadOlder} onLoadNewer={loadNewer} onJumpToLatest={loadLatest} onJumpTo={goToMessage}
+                   focus={focus} onFocusDone={() => setFocus(null)}
                    canDelete={(m) => m.sender_id === me.id || (active.is_group && active.is_admin)}
                    onReply={startReply} onEdit={startEdit} onDelete={setDeleting}
                    onReact={(message, emoji) => react(message.id, emoji)} />
-      <Composer key={active.id} replyTo={replyTo} editing={editing} onCancelContext={cancelContext} onEditLast={editLast}
+      <Composer key={`composer-${active.id}`} replyTo={replyTo} editing={editing} onCancelContext={cancelContext} onEditLast={editLast}
                 onSend={async (text) => {
                   const result = await send(text, replyTo?.id)
                   if (result.ok) setReplyTo(null)
@@ -97,6 +122,7 @@ export default function Chat() {
                       onClose={() => setDeleting(null)} onConfirm={() => remove(deleting.id)} />
       )}
 
+      {showSearch && <SearchPanel key={`search-${active.id}`} conversation={active} onClose={() => setShowSearch(false)} />}
       {showInfo && <GroupInfoModal conversation={active} onClose={() => setShowInfo(false)} />}
       {showAdd && <AddMemberModal conversation={active} onClose={() => setShowAdd(false)} />}
     </section>

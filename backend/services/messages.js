@@ -49,9 +49,52 @@ const getMessageById = async (id) => {
   return row ? (await withReactions([shapeMessage(row)]))[0] : null
 }
 
-// Tous les messages d'une conversation, du plus ancien au plus récent
-const getConversationMessages = async (conversationId) =>
-  withReactions((await all(`${SELECT_MESSAGES} WHERE m.conversation_id = ? ORDER BY m.id ASC`, [conversationId])).map(shapeMessage))
+const DEFAULT_PAGE = 50
+const MAX_PAGE = 100
+
+// Une page de l'historique, du plus ancien au plus récent :
+//   (rien)   → les derniers messages
+//   before=X → les messages juste avant X (remonter l'historique)
+//   after=X  → les messages juste après X (rattraper après une coupure, descendre depuis un résultat de recherche)
+//   around=X → X au milieu (aller à un message précis)
+// has_more_before / has_more_after disent s'il reste des messages de part et d'autre de la page.
+const getMessagePage = async (conversationId, { limit, before, after, around } = {}) => {
+  const size = Math.min(Math.max(parseInt(limit, 10) || DEFAULT_PAGE, 1), MAX_PAGE)
+  const fetchRows = (where, params, order, n) =>
+    all(`${SELECT_MESSAGES} WHERE m.conversation_id = ? AND ${where} ORDER BY m.id ${order} LIMIT ?`, [conversationId, ...params, n])
+
+  let rows
+  let hasMoreBefore
+  let hasMoreAfter
+
+  if (around) {
+    if (!(await get('SELECT id FROM messages WHERE id = ? AND conversation_id = ?', [around, conversationId]))) {
+      throw new HttpError(404, 'Message introuvable')
+    }
+    const half = Math.max(Math.floor(size / 2), 1)
+    const older = await fetchRows('m.id < ?', [around], 'DESC', half + 1)
+    const newer = await fetchRows('m.id >= ?', [around], 'ASC', half + 2)
+    hasMoreBefore = older.length > half
+    hasMoreAfter = newer.length > half + 1
+    rows = [...older.slice(0, half).reverse(), ...newer.slice(0, half + 1)]
+  } else if (after) {
+    const newer = await fetchRows('m.id > ?', [after], 'ASC', size + 1)
+    hasMoreBefore = true
+    hasMoreAfter = newer.length > size
+    rows = newer.slice(0, size)
+  } else {
+    const older = await fetchRows(before ? 'm.id < ?' : '1 = 1', before ? [before] : [], 'DESC', size + 1)
+    hasMoreBefore = older.length > size
+    hasMoreAfter = false
+    rows = older.slice(0, size).reverse()
+  }
+
+  return {
+    messages: await withReactions(rows.map(shapeMessage)),
+    has_more_before: hasMoreBefore,
+    has_more_after: hasMoreAfter
+  }
+}
 
 // Erreur avec un code HTTP, réutilisable par REST et socket
 class HttpError extends Error {
@@ -151,5 +194,5 @@ const deleteMessage = async ({ messageId, userId }) => {
 
 module.exports = {
   createMessage, createSystemMessage, editMessage, deleteMessage,
-  getMessageById, getConversationMessages, HttpError
+  getMessageById, getMessagePage, HttpError
 }

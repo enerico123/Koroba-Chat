@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState, useEffect } from 'react'
+import { createContext, useCallback, useContext, useMemo, useState, useEffect } from 'react'
 import { createApi } from '../api/client'
 import { useSocket } from '../hooks/useSocket'
 import { useConversations } from '../hooks/useConversations'
@@ -23,6 +23,14 @@ export function AppProvider({ session, onLogout, children }) {
   const [me, setMe] = useState({ id: session.userId, username: null })
   const conversationsState = useConversations(api, socket, session.userId)
   const presence = usePresence(socket)
+  // Message à afficher après un clic sur un résultat de recherche (la conversation s'ouvre, puis on y saute)
+  const [focusTarget, setFocusTarget] = useState(null)
+  const { setActiveId } = conversationsState
+  const openMessage = useCallback((conversationId, messageId) => {
+    setActiveId(conversationId)
+    setFocusTarget({ conversationId, messageId, nonce: Date.now() })
+  }, [setActiveId])
+  const clearFocusTarget = useCallback(() => setFocusTarget(null), [])
   const typing = useTyping(socket)
 
   useEffect(() => {
@@ -32,8 +40,8 @@ export function AppProvider({ session, onLogout, children }) {
   }, [api, session.userId])
 
   const value = useMemo(
-    () => ({ api, socket, connected, me, setMe, onLogout, presence, ...typing, ...conversationsState }),
-    [api, socket, connected, me, onLogout, presence, typing, conversationsState]
+    () => ({ api, socket, connected, me, setMe, onLogout, presence, focusTarget, openMessage, clearFocusTarget, ...typing, ...conversationsState }),
+    [api, socket, connected, me, onLogout, presence, focusTarget, openMessage, clearFocusTarget, typing, conversationsState]
   )
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>

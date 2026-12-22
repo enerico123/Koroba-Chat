@@ -574,3 +574,104 @@ test('réactions : poser / retirer, temps réel, validation, droits', async () =
   assert.equal((await call('POST', `/messages/${msg.id}/reactions`, { token: b.token, body: { emoji: '👍' } })).status, 400)
   assert.ok(sb)
 })
+
+test('historique paginé et rattrapage', async () => {
+  const a = await register('page_a')
+  const b = await register('page_b')
+  const conv = (await call('POST', '/conversations', { token: a.token, body: { name: 'pages', members: [b.userId] } })).data
+  // En REST : le limiteur anti-spam du socket (20 messages / 10 s) ne s'applique pas ici
+  for (let i = 1; i <= 130; i++) {
+    await call('POST', '/messages', { token: a.token, body: { conversationId: conv.id, content: `m${i}` } })
+  }
+
+  const page = async (query = '') => (await call('GET', `/messages/${conv.id}${query}`, { token: b.token })).data
+  const texts = (p) => p.messages.filter(m => m.type === 'text').map(m => m.content)
+
+  // Dernière page : les 50 derniers, il en reste avant
+  const last = await page()
+  assert.equal(last.messages.length, 50)
+  assert.equal(last.messages.at(-1).content, 'm130')
+  assert.equal(last.has_more_before, true)
+  assert.equal(last.has_more_after, false)
+
+  // Remonter : avant le plus ancien déjà chargé
+  const older = await page(`?before=${last.messages[0].id}&limit=50`)
+  assert.equal(older.messages.at(-1).id, last.messages[0].id - 1)
+  assert.equal(older.messages.length, 50)
+
+  // Toute la remontée jusqu'au début : 130 messages + 1 message système, sans trou ni doublon
+  let all = last.messages
+  let cursor = last
+  while (cursor.has_more_before) {
+    cursor = await page(`?before=${all[0].id}&limit=100`)
+    all = [...cursor.messages, ...all]
+  }
+  assert.equal(new Set(all.map(m => m.id)).size, all.length)
+  assert.equal(all.filter(m => m.type === 'text').length, 130)
+  assert.equal(cursor.has_more_before, false)
+
+  // Rattrapage : tout ce qui suit un message
+  const mid = all.find(m => m.content === 'm100')
+  const after = await page(`?after=${mid.id}&limit=20`)
+  assert.deepEqual(texts(after), Array.from({ length: 20 }, (_, i) => `m${101 + i}`))
+  assert.equal(after.has_more_after, true)
+  const rest = await page(`?after=${mid.id}&limit=100`)
+  assert.equal(rest.messages.length, 30)
+  assert.equal(rest.has_more_after, false)
+
+  // Autour d'un message : lui au milieu, des deux côtés
+  const around = await page(`?around=${mid.id}&limit=20`)
+  assert.ok(around.messages.some(m => m.id === mid.id))
+  assert.equal(around.has_more_before, true)
+  assert.equal(around.has_more_after, true)
+  assert.ok(around.messages[0].id < mid.id && around.messages.at(-1).id > mid.id)
+
+  // Paramètres invalides, accès réservé
+  assert.equal((await call('GET', `/messages/${conv.id}?before=1&after=2`, { token: b.token })).status, 400)
+  assert.equal((await call('GET', `/messages/${conv.id}?before=abc`, { token: b.token })).status, 400)
+  const c = await register('page_c')
+  assert.equal((await call('GET', `/messages/${conv.id}?around=${mid.id}`, { token: c.token })).status, 403)
+  const other = (await call('POST', '/conversations', { token: c.token, body: { name: 'ailleurs' } })).data
+  assert.equal((await call('GET', `/messages/${other.id}?around=${mid.id}`, { token: c.token })).status, 404) // message d'une autre conversation
+})
+
+test('recherche : littérale, limitée aux conversations dont on est membre', async () => {
+  const a = await register('find_a')
+  const b = await register('find_b')
+  const spy = await register('find_spy')
+  const g1 = (await call('POST', '/conversations', { token: a.token, body: { name: 'projet', members: [b.userId] } })).data
+  const dm = (await call('POST', '/conversations', { token: a.token, body: { is_group: false, members: [b.userId] } })).data
+  const secret = (await call('POST', '/conversations', { token: a.token, body: { name: 'secret' } })).data
+  const sa = await connect(a.token)
+  for (const [cid, text] of [[g1.id, 'Rendez-vous demain à 14h'], [g1.id, 'promo 100% garantie'], [g1.id, 'un_deux'], [dm.id, 'demain on mange ?'], [secret.id, 'demain le code est 1234']]) {
+    await emitAck(sa, 'send_message', { conversationId: cid, content: text })
+  }
+
+  const search = async (token, q, extra = '') => call('GET', `/search?q=${encodeURIComponent(q)}${extra}`, { token })
+
+  const res = await search(b.token, 'demain')
+  assert.equal(res.status, 200)
+  assert.deepEqual(res.data.results.map(r => r.content).sort(), ['Rendez-vous demain à 14h', 'demain on mange ?'])
+  // La discussion privée porte le nom de l'autre personne ; le groupe secret (où B n'est pas) n'apparaît pas
+  assert.deepEqual(res.data.results.map(r => r.conversation_title).sort(), ['find_a', 'projet'])
+
+  // Restreint à une conversation
+  assert.equal((await search(b.token, 'demain', `&conversationId=${g1.id}`)).data.results.length, 1)
+  assert.equal((await search(spy.token, 'demain', `&conversationId=${g1.id}`)).status, 403)
+  assert.equal((await search(spy.token, 'demain')).data.results.length, 0)
+
+  // Les jokers sont littéraux : "%" ne ramène pas tout, "_" ne vaut pas "n'importe quel caractère"
+  assert.deepEqual((await search(a.token, '100%')).data.results.map(r => r.content), ['promo 100% garantie'])
+  assert.deepEqual((await search(a.token, 'un_deux')).data.results.map(r => r.content), ['un_deux'])
+  assert.equal((await search(a.token, 'un_d_ux')).data.results.length, 0)
+  assert.equal((await search(a.token, '%%')).data.results.length, 0)
+
+  // Trop court / trop long
+  assert.equal((await search(a.token, 'a')).status, 400)
+  assert.equal((await search(a.token, 'x'.repeat(101))).status, 400)
+
+  // Messages supprimés : introuvables
+  const msgs = (await call('GET', `/messages/${g1.id}`, { token: a.token })).data.messages
+  await call('DELETE', `/messages/${msgs.find(m => m.content === 'un_deux').id}`, { token: a.token })
+  assert.equal((await search(a.token, 'un_deux')).data.results.length, 0)
+})
