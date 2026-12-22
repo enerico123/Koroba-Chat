@@ -1,0 +1,12 @@
+.msg-menu {
+  position: absolute; z-index: 20; top: 100%; min-width: 170px; padding: 5px; margin-top: 2px;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow);
+  display: flex; flex-direction: column;
+}
+.msg-menu.left { left: 0; }
+.msg-menu.right { right: 0; }
+.msg-menu button {
+  display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; text-align: left; font-size: 14px;
+}
+.msg-menu button:hover { background: var(--surface-3); }
+.msg-menu button.danger { color: var(--danger); }

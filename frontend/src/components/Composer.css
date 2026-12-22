@@ -10,3 +10,11 @@
 }
 .send-btn:hover:not(:disabled) { background: var(--accent); }
 .composer-error { padding: 0 6px 6px; }
+
+.composer-context {
+  display: flex; align-items: center; gap: 10px; margin-bottom: 8px; padding: 6px 6px 6px 12px;
+  border-left: 3px solid var(--accent); border-radius: 8px; background: var(--surface-2); color: var(--accent);
+}
+.composer-context-text { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 13px; }
+.composer-context-text strong { color: var(--accent); }
+.composer-context-text span { color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -1,6 +1,49 @@
-const { run, get } = require('./db')
+const { run, get, all } = require('./db')
 const { isMember } = require('./membership')
 const { cleanMessage, parseId } = require('./validate')
+
+// Colonnes d'un message + auteur + message cité (réponse)
+const SELECT_MESSAGES = `
+  SELECT m.id, m.conversation_id, m.sender_id, m.content, m.type, m.created_at, m.edited_at, m.is_deleted,
+         u.username,
+         r.id AS r_id, r.sender_id AS r_sender_id, ru.username AS r_username,
+         substr(r.content, 1, 200) AS r_content, r.is_deleted AS r_deleted, r.type AS r_type
+  FROM messages m
+  JOIN users u ON u.id = m.sender_id
+  LEFT JOIN messages r ON r.id = m.reply_to
+  LEFT JOIN users ru ON ru.id = r.sender_id
+`
+
+// Forme d'un message telle que la voient les clients (API REST et événements socket)
+const shapeMessage = (row) => ({
+  id: row.id,
+  conversationId: row.conversation_id,
+  type: row.type,
+  sender_id: row.sender_id,
+  username: row.username, // lu en base : reste juste si le user change de pseudo
+  content: row.is_deleted ? null : row.content,
+  created_at: row.created_at,
+  edited_at: row.edited_at,
+  is_deleted: !!row.is_deleted,
+  reply_to: row.r_id
+    ? {
+        id: row.r_id,
+        sender_id: row.r_sender_id,
+        username: row.r_username,
+        content: row.r_deleted ? null : row.r_content,
+        is_deleted: !!row.r_deleted
+      }
+    : null
+})
+
+const getMessageById = async (id) => {
+  const row = await get(`${SELECT_MESSAGES} WHERE m.id = ?`, [id])
+  return row ? shapeMessage(row) : null
+}
+
+// Tous les messages d'une conversation, du plus ancien au plus récent
+const getConversationMessages = async (conversationId) =>
+  (await all(`${SELECT_MESSAGES} WHERE m.conversation_id = ? ORDER BY m.id ASC`, [conversationId])).map(shapeMessage)
 
 // Erreur avec un code HTTP, réutilisable par REST et socket
 class HttpError extends Error {
@@ -13,7 +56,7 @@ class HttpError extends Error {
 // Point d'entrée UNIQUE pour créer un message (REST et WebSocket passent par là) :
 // valide, vérifie l'appartenance, enregistre le message,
 // et renvoie le message tel qu'il doit être diffusé.
-const createMessage = async ({ conversationId, senderId, content }) => {
+const createMessage = async ({ conversationId, senderId, content, replyTo = null }) => {
   const convId = parseId(conversationId)
   if (!convId) throw new HttpError(400, 'Conversation invalide')
 
@@ -24,9 +67,17 @@ const createMessage = async ({ conversationId, senderId, content }) => {
     throw new HttpError(403, "Tu n'es pas membre de cette conversation")
   }
 
+  // Réponse : le message cité doit exister dans la MÊME conversation
+  let replyId = null
+  if (replyTo !== null && replyTo !== undefined) {
+    replyId = parseId(replyTo)
+    const quoted = replyId && await get('SELECT id FROM messages WHERE id = ? AND conversation_id = ?', [replyId, convId])
+    if (!quoted) throw new HttpError(400, 'Message cité introuvable')
+  }
+
   const inserted = await run(
-    'INSERT INTO messages (conversation_id, sender_id, content) VALUES (?, ?, ?)',
-    [convId, senderId, text]
+    'INSERT INTO messages (conversation_id, sender_id, content, reply_to) VALUES (?, ?, ?, ?)',
+    [convId, senderId, text, replyId]
   )
 
   // Envoyer un message = avoir tout lu jusque-là dans cette conversation
@@ -35,22 +86,7 @@ const createMessage = async ({ conversationId, senderId, content }) => {
     [inserted.lastID, convId, senderId]
   )
 
-  const row = await get(
-    `SELECT messages.id, messages.sender_id, messages.content, messages.created_at, users.username
-     FROM messages JOIN users ON messages.sender_id = users.id
-     WHERE messages.id = ?`,
-    [inserted.lastID]
-  )
-
-  return {
-    id: row.id,
-    conversationId: convId,
-    type: 'text',
-    sender_id: row.sender_id,
-    username: row.username, // lu en base : reste juste si le user change de pseudo
-    content: row.content,
-    created_at: row.created_at
-  }
+  return getMessageById(inserted.lastID)
 }
 
 // Message système ("Alice a ajouté Bob") : enregistré dans l'historique, mais ni "non lu" ni modifiable.
@@ -60,15 +96,51 @@ const createSystemMessage = async ({ conversationId, actorId, content }) => {
     "INSERT INTO messages (conversation_id, sender_id, content, type) VALUES (?, ?, ?, 'system')",
     [conversationId, actorId, content]
   )
-  const row = await get(
-    `SELECT messages.id, messages.sender_id, messages.content, messages.created_at, users.username
-     FROM messages JOIN users ON messages.sender_id = users.id WHERE messages.id = ?`,
-    [inserted.lastID]
-  )
-  return {
-    id: row.id, conversationId, type: 'system', sender_id: row.sender_id,
-    username: row.username, content: row.content, created_at: row.created_at
-  }
+  return getMessageById(inserted.lastID)
 }
 
-module.exports = { createMessage, createSystemMessage, HttpError }
+// Charge un message modifiable/supprimable et vérifie que je suis toujours membre de sa conversation
+const loadForChange = async (messageId, userId) => {
+  const id = parseId(messageId)
+  if (!id) throw new HttpError(400, 'Message invalide')
+  const row = await get(
+    `SELECT m.id, m.conversation_id, m.sender_id, m.type, m.is_deleted FROM messages m WHERE m.id = ?`,
+    [id]
+  )
+  // 404 aussi pour un message d'une conversation dont je ne fais pas partie : on ne révèle rien
+  if (!row || !(await isMember(row.conversation_id, userId))) throw new HttpError(404, 'Message introuvable')
+  if (row.is_deleted) throw new HttpError(400, 'Ce message a été supprimé')
+  if (row.type === 'system') throw new HttpError(400, 'Un message système ne se modifie pas')
+  return row
+}
+
+// Modifier SON message
+const editMessage = async ({ messageId, userId, content }) => {
+  const row = await loadForChange(messageId, userId)
+  if (row.sender_id !== userId) throw new HttpError(403, 'Tu ne peux modifier que tes propres messages')
+  const text = cleanMessage(content)
+  if (!text) throw new HttpError(400, 'Message vide ou trop long')
+  await run('UPDATE messages SET content = ?, edited_at = CURRENT_TIMESTAMP WHERE id = ?', [text, row.id])
+  return getMessageById(row.id)
+}
+
+// Supprimer un message : son auteur, ou un admin du groupe. Le contenu est effacé pour de bon
+// (l'historique garde seulement une trace "message supprimé").
+const deleteMessage = async ({ messageId, userId }) => {
+  const row = await loadForChange(messageId, userId)
+  if (row.sender_id !== userId) {
+    const me = await get(
+      `SELECT cm.is_admin, c.is_group FROM conversation_members cm JOIN conversations c ON c.id = cm.conversation_id
+       WHERE cm.conversation_id = ? AND cm.user_id = ?`,
+      [row.conversation_id, userId]
+    )
+    if (!me?.is_group || !me.is_admin) throw new HttpError(403, 'Tu ne peux supprimer que tes propres messages')
+  }
+  await run("UPDATE messages SET is_deleted = 1, content = '' WHERE id = ?", [row.id])
+  return { id: row.id, conversationId: row.conversation_id }
+}
+
+module.exports = {
+  createMessage, createSystemMessage, editMessage, deleteMessage,
+  getMessageById, getConversationMessages, HttpError
+}

@@ -472,3 +472,60 @@ test('membres : rôles admin, ajout/retrait, quitter, messages système', async 
   assert.equal((await call('POST', `/conversations/${dm.id}/leave`, { token: c.token })).status, 400)
   assert.equal((await call('POST', `/conversations/${dm.id}/members`, { token: c.token, body: { userId: a.userId } })).status, 400)
 })
+
+test('messages : réponse, modification, suppression', async () => {
+  const a = await register('edit_a') // admin du groupe
+  const b = await register('edit_b')
+  const c = await register('edit_c') // étranger
+  const conv = (await call('POST', '/conversations', { token: a.token, body: { name: 'edit', members: [b.userId] } })).data
+  const other = (await call('POST', '/conversations', { token: c.token, body: { name: 'ailleurs' } })).data
+  const sa = await connect(a.token)
+  const sb = await connect(b.token)
+
+  const first = (await emitAck(sa, 'send_message', { conversationId: conv.id, content: 'message original' })).message
+  assert.equal(first.reply_to, null)
+  assert.equal(first.is_deleted, false)
+
+  // Réponse : citation renvoyée, et uniquement dans la même conversation
+  const reply = (await emitAck(sb, 'send_message', { conversationId: conv.id, content: 'je réponds', replyTo: first.id })).message
+  assert.equal(reply.reply_to.id, first.id)
+  assert.equal(reply.reply_to.username, 'edit_a')
+  assert.equal(reply.reply_to.content, 'message original')
+  const sc = await connect(c.token)
+  const foreign = (await emitAck(sc, 'send_message', { conversationId: other.id, content: 'x', replyTo: first.id }))
+  assert.equal(foreign.ok, false) // cite un message d'une autre conversation → refusé
+
+  // Modifier : seulement le sien, diffusé en direct, marqué "modifié"
+  const updated = waitFor(sa, 'message_updated')
+  const edited = await call('PATCH', `/messages/${reply.id}`, { token: b.token, body: { content: 'je réponds (corrigé)' } })
+  assert.equal(edited.status, 200)
+  const evt = await updated
+  assert.equal(evt.content, 'je réponds (corrigé)')
+  assert.ok(evt.edited_at)
+  assert.equal((await call('PATCH', `/messages/${reply.id}`, { token: a.token, body: { content: 'piraté' } })).status, 403)
+  assert.equal((await call('PATCH', `/messages/${reply.id}`, { token: c.token, body: { content: 'piraté' } })).status, 404)
+  assert.equal((await call('PATCH', `/messages/${reply.id}`, { token: b.token, body: { content: '   ' } })).status, 400)
+
+  // L'historique reflète la modification et la citation
+  const history = (await call('GET', `/messages/${conv.id}`, { token: a.token })).data
+  const arr = Array.isArray(history) ? history : history.messages
+  assert.equal(arr.find(m => m.id === reply.id).content, 'je réponds (corrigé)')
+
+  // Supprimer : un membre ne supprime pas le message d'un autre ; l'admin oui ; contenu effacé
+  assert.equal((await call('DELETE', `/messages/${first.id}`, { token: b.token })).status, 403)
+  assert.equal((await call('DELETE', `/messages/${first.id}`, { token: c.token })).status, 404)
+  const gone = waitFor(sb, 'message_deleted')
+  assert.equal((await call('DELETE', `/messages/${first.id}`, { token: a.token })).status, 200)
+  assert.deepEqual(await gone, { id: first.id, conversationId: conv.id })
+
+  const after = (await call('GET', `/messages/${conv.id}`, { token: b.token })).data
+  const arr2 = Array.isArray(after) ? after : after.messages
+  const tomb = arr2.find(m => m.id === first.id)
+  assert.equal(tomb.is_deleted, true)
+  assert.equal(tomb.content, null)
+  assert.equal(arr2.find(m => m.id === reply.id).reply_to.is_deleted, true) // la citation devient "supprimé"
+  assert.equal(arr2.find(m => m.id === reply.id).reply_to.content, null)
+
+  // Un message supprimé ne se modifie plus
+  assert.equal((await call('PATCH', `/messages/${first.id}`, { token: a.token, body: { content: 'ressuscité' } })).status, 400)
+})

@@ -8,7 +8,7 @@ const GROUP_WINDOW_MS = 5 * 60 * 1000
 
 // Liste des messages : séparateurs de jour, groupement par auteur, collée en bas
 // (sauf si on a remonté l'historique : un bouton permet alors de redescendre).
-export default function MessageList({ messages, meId, isGroup, loading, unreadAfterId = null }) {
+export default function MessageList({ messages, meId, isGroup, loading, unreadAfterId = null, canDelete, onReply, onEdit, onDelete }) {
   const ref = useRef(null)
   const stick = useRef(true)
   const [away, setAway] = useState(false) // true quand on n'est pas en bas
@@ -23,6 +23,15 @@ export default function MessageList({ messages, meId, isGroup, loading, unreadAf
   const scrollToBottom = useCallback((smooth = false) => {
     const el = ref.current
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' })
+  }, [])
+
+  // Aller à un message (clic sur une citation) en le faisant clignoter
+  const jumpTo = useCallback((id) => {
+    const el = ref.current?.querySelector(`[data-msg-id="${id}"]`)
+    if (!el) return
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    el.classList.add('flash')
+    setTimeout(() => el.classList.remove('flash'), 1400)
   }, [])
 
   useLayoutEffect(() => {
@@ -50,7 +59,8 @@ export default function MessageList({ messages, meId, isGroup, loading, unreadAf
               {newDay && date && <div className="day-divider"><span>{formatDayLabel(date)}</span></div>}
               {firstUnread && <div className="unread-divider"><span>Nouveaux messages</span></div>}
               <Message message={message} mine={message.sender_id === meId}
-                       showSender={isGroup && (!close || firstUnread) && message.sender_id !== meId} />
+                       showSender={isGroup && (!close || firstUnread) && message.sender_id !== meId}
+                       canDelete={canDelete(message)} onReply={onReply} onEdit={onEdit} onDelete={onDelete} onJump={jumpTo} />
             </Fragment>
           )
         })}

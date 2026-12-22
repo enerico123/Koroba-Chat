@@ -72,7 +72,24 @@ export const useConversations = (api, socket, meId) => {
       setActiveId(current => (current === conversationId ? null : current))
     }
 
+    // Le dernier message a été modifié ou supprimé : l'aperçu suit
+    const onMessageUpdated = (m) => {
+      setConversations(prev => prev.map(c =>
+        c.id === Number(m.conversationId) && c.last_message?.id === m.id
+          ? { ...c, last_message: { ...c.last_message, content: m.content.slice(0, 140) } }
+          : c))
+    }
+    const onMessageDeleted = ({ id, conversationId }) => {
+      setConversations(prev => prev.map(c =>
+        c.id === conversationId && c.last_message?.id === id
+          ? { ...c, last_message: { ...c.last_message, content: null, is_deleted: true } }
+          : c))
+      reload() // le nombre de non lus a pu changer
+    }
+
     socket.on('added_to_conversation', reload)
+    socket.on('message_updated', onMessageUpdated)
+    socket.on('message_deleted', onMessageDeleted)
     socket.on('conversation_updated', onUpdated)
     socket.on('removed_from_conversation', onRemoved)
     socket.on('connect', reload) // après une coupure, on a pu rater des événements
@@ -80,6 +97,8 @@ export const useConversations = (api, socket, meId) => {
     socket.on('conversation_read', onConversationRead)
     return () => {
       socket.off('added_to_conversation', reload)
+      socket.off('message_updated', onMessageUpdated)
+      socket.off('message_deleted', onMessageDeleted)
       socket.off('conversation_updated', onUpdated)
       socket.off('removed_from_conversation', onRemoved)
       socket.off('connect', reload)
