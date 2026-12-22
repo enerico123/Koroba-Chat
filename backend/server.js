@@ -15,6 +15,7 @@ const searchRoutes = require('./routes/search')
 const messagesRoutes = require('./routes/messages')
 const pushRoutes = require('./routes/push')
 const attachmentsRoutes = require('./routes/attachments')
+const moderationRoutes = require('./routes/moderation')
 const { startCleanup } = require('./services/attachments')
 const http = require('http')
 const initSocket = require('./socket')
@@ -73,6 +74,8 @@ app.use('/messages', authMiddleware, messagesRoutes)
 // Routes notifications push
 app.use('/push', authMiddleware, pushRoutes)
 app.use('/attachments', authMiddleware, attachmentsRoutes)
+app.use('/blocks', authMiddleware, moderationRoutes.blocks)
+app.use('/reports', authMiddleware, moderationRoutes.reports)
 // Routes recherche
 app.use('/search', authMiddleware, searchRoutes)
 

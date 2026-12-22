@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState, useE
 import { createApi } from '../api/client'
 import { useSocket } from '../hooks/useSocket'
 import { useConversations } from '../hooks/useConversations'
+import { useBlocks } from '../hooks/useBlocks'
 import { usePresence } from '../hooks/usePresence'
 import { useTyping } from '../hooks/useTyping'
 import { useAlerts } from '../hooks/useAlerts'
@@ -26,6 +27,7 @@ export function AppProvider({ session, onLogout, onToken, children }) {
   const { socket, connected } = useSocket(session.token, onLogout)
   const [me, setMe] = useState({ id: session.userId, username: null })
   const conversationsState = useConversations(api, socket, session.userId)
+  const blocksState = useBlocks(api, socket)
   const presence = usePresence(socket)
   // Message à afficher après un clic sur un résultat de recherche (la conversation s'ouvre, puis on y saute)
   const [focusTarget, setFocusTarget] = useState(null)
@@ -82,8 +84,8 @@ export function AppProvider({ session, onLogout, onToken, children }) {
   }, [api, session.userId])
 
   const value = useMemo(
-    () => ({ api, socket, connected, me, setMe, onLogout: logout, refreshToken: onToken, ...outboxState, subscribeDelivered, avatarVersions, setAvatarVersion, presence, focusTarget, openMessage, clearFocusTarget, ...typing, ...conversationsState }),
-    [api, socket, connected, me, logout, onToken, outboxState, subscribeDelivered, avatarVersions, setAvatarVersion, presence, focusTarget, openMessage, clearFocusTarget, typing, conversationsState]
+    () => ({ api, socket, connected, me, setMe, onLogout: logout, refreshToken: onToken, ...outboxState, subscribeDelivered, avatarVersions, setAvatarVersion, presence, focusTarget, openMessage, clearFocusTarget, ...typing, ...conversationsState, ...blocksState }),
+    [api, socket, connected, me, logout, onToken, outboxState, subscribeDelivered, avatarVersions, setAvatarVersion, presence, focusTarget, openMessage, clearFocusTarget, typing, conversationsState, blocksState]
   )
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>

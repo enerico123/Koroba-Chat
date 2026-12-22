@@ -1,7 +1,9 @@
 import { useCallback, useRef, useState } from 'react'
-import { AlertCircle, Clock, Copy, CornerUpLeft, MoreHorizontal, Pencil, SmilePlus, Trash2 } from 'lucide-react'
+import { AlertCircle, Ban, Clock, Copy, CornerUpLeft, Flag, MoreHorizontal, Pencil, SmilePlus, Trash2 } from 'lucide-react'
 import { formatHour, parseServerDate } from '../lib/format'
 import Photo from './Photo'
+import ReportModal from './ReportModal'
+import ConfirmModal from './ConfirmModal'
 import MessageMenu from './MessageMenu'
 import ReactionPicker from './ReactionPicker'
 import MessageSheet from './MessageSheet'
@@ -25,7 +27,9 @@ export default function Message({ message, mine, meId, showSender, canDelete, on
   const [pickerOpen, setPickerOpen] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(false)
   const touch = useIsTouch()
-  const { retry, discard } = useApp()
+  const { retry, discard, block } = useApp()
+  const [reporting, setReporting] = useState(false)
+  const [blocking, setBlocking] = useState(false)
   const openSheet = useCallback(() => setSheetOpen(true), [])
   const press = useLongPress(openSheet, { enabled: touch && !message.is_deleted && message.type !== 'system' && !message.local })
   const date = parseServerDate(message.created_at)
@@ -54,6 +58,8 @@ export default function Message({ message, mine, meId, showSender, canDelete, on
     { label: 'Répondre', icon: <CornerUpLeft size={16} />, onClick: () => onReply(message) },
     message.content && { label: 'Copier le texte', icon: <Copy size={16} />, onClick: () => navigator.clipboard?.writeText(message.content) },
     mine && { label: 'Modifier', icon: <Pencil size={16} />, onClick: () => onEdit(message) },
+    !mine && !message.local && { label: 'Signaler', icon: <Flag size={16} />, onClick: () => setReporting(true) },
+    !mine && !message.local && { label: `Bloquer ${message.username}`, icon: <Ban size={16} />, danger: true, onClick: () => setBlocking(true) },
     canDelete && { label: 'Supprimer', icon: <Trash2 size={16} />, danger: true, onClick: () => onDelete(message) }
   ]
 
@@ -132,6 +138,12 @@ export default function Message({ message, mine, meId, showSender, canDelete, on
           </div>
         )}
       </div>
+      {reporting && <ReportModal message={message} onClose={() => setReporting(false)} />}
+      {blocking && (
+        <ConfirmModal title={`Bloquer ${message.username} ?`} danger confirmLabel="Bloquer"
+                      message="Tu ne verras plus ses messages et il ne pourra plus t'écrire en privé. Tu peux le débloquer à tout moment dans Mon profil."
+                      onClose={() => setBlocking(false)} onConfirm={() => block(message.sender_id)} />
+      )}
       {sheetOpen && (
         <MessageSheet message={message} meId={meId} items={items} onReact={(emoji) => onReact(message, emoji)}
                       onClose={() => setSheetOpen(false)} />

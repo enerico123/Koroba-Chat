@@ -2,6 +2,9 @@
 // Administration de Koroba-Chat depuis le serveur (pas d'API : seul quelqu'un qui a accès à la machine peut s'en servir).
 //
 //   sudo koroba-admin list                                 → les comptes
+//   sudo koroba-admin reports                              → signalements en attente
+//   sudo koroba-admin reports resolve <n°>                 → marquer un signalement comme traité
+//   sudo koroba-admin delete-user <pseudo|email|id>        → supprimer un compte (abus)
 //   sudo koroba-admin storage                              → place prise par les photos des discussions
 //   sudo koroba-admin reset-password <pseudo|email|id>     → mot de passe temporaire (affiché une fois)
 //   sudo koroba-admin reset-password <…> --password XXXX   → choisir le mot de passe soi-même
@@ -13,10 +16,13 @@ const { run, get, all } = require('../services/db')
 const { hashPassword } = require('../auth/hash')
 const { isValidPassword } = require('../services/validate')
 const attachments = require('../services/attachments')
+const { deleteAccount } = require('../services/accountDeletion')
 
 const USAGE = `Commandes :
   list                                       liste les comptes
   storage                                    place prise par les photos (et limite)
+  reports [resolve <n°>]                     signalements en attente / marquer comme traité
+  delete-user <pseudo|email|id>              supprime le compte (mêmes effets que « Supprimer mon compte »)
   reset-password <pseudo|email|id> [--password XXXX]
                                              nouveau mot de passe (temporaire si --password est omis) ;
                                              déconnecte tous les appareils de ce compte`
@@ -34,13 +40,43 @@ const findUser = async (who) => {
 
 const commands = {
   async list() {
-    const rows = await all('SELECT id, username, email, created_at, last_seen, google_sub, password_set FROM users ORDER BY id')
+    const rows = await all('SELECT id, username, email, created_at, last_seen, google_sub, password_set FROM users WHERE deleted_at IS NULL ORDER BY id')
     if (rows.length === 0) return console.log('Aucun compte.')
     for (const r of rows) {
       const how = r.google_sub ? (r.password_set ? 'Google + mot de passe' : 'Google') : 'mot de passe'
       console.log(`#${r.id}  ${r.username}  <${r.email}>  [${how}]  inscrit ${r.created_at}  vu ${r.last_seen || 'jamais'}`)
     }
     console.log(`${rows.length} compte(s).`)
+  },
+
+  async reports(args) {
+    if (args[0] === 'resolve') {
+      const id = Number(args[1])
+      if (!Number.isInteger(id)) throw new Error('Indique le numéro du signalement : reports resolve 3')
+      const r = await run("UPDATE reports SET handled_at = datetime('now') WHERE id = ? AND handled_at IS NULL", [id])
+      return console.log(r.changes ? `Signalement #${id} marqué comme traité.` : `Signalement #${id} introuvable ou déjà traité.`)
+    }
+    const rows = await all(
+      `SELECT r.*, ru.username AS reported, rr.username AS reporter FROM reports r
+       JOIN users ru ON ru.id = r.reported_user_id JOIN users rr ON rr.id = r.reporter_id
+       WHERE r.handled_at IS NULL ORDER BY r.id`
+    )
+    if (rows.length === 0) return console.log('Aucun signalement en attente.')
+    for (const r of rows) {
+      console.log(`#${r.id}  ${r.created_at}  ${r.reporter} a signalé ${r.reported} (compte #${r.reported_user_id})  motif : ${r.reason}`)
+      console.log(`     « ${(r.message_content || '(vide)').slice(0, 200)} »${r.has_photo ? '  [photo]' : ''}${r.details ? `\n     précision : ${r.details}` : ''}`)
+    }
+    console.log(`\n${rows.length} en attente. Traiter : « reports resolve <n°> » ; supprimer le compte : « delete-user <pseudo> ».`)
+  },
+
+  async 'delete-user'(args) {
+    if (!args[0]) throw new Error('Indique le compte : pseudo, email ou id.')
+    const user = await findUser(args[0])
+    if (!user || user.deleted_at) throw new Error(`Compte introuvable : ${args[0]}`)
+    const noop = () => ({ emit() {}, socketsJoin() {}, socketsLeave() {}, disconnectSockets() {} }) // pas de sockets dans cet outil
+    await deleteAccount({ to: noop, in: noop }, user.id)
+    await run("UPDATE reports SET handled_at = datetime('now') WHERE reported_user_id = ? AND handled_at IS NULL", [user.id])
+    console.log(`Compte « ${user.username} » (#${user.id}) supprimé. Ses appareils seront déconnectés d'ici une minute.`)
   },
 
   async storage() {

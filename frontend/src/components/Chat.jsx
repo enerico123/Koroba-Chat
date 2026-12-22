@@ -17,7 +17,7 @@ import SearchPanel from './SearchPanel'
 import './Chat.css'
 
 export default function Chat() {
-  const { active, me, presence, typingNames, sendTyping, focusTarget, clearFocusTarget, setMuted } = useApp()
+  const { active, me, presence, typingNames, sendTyping, focusTarget, clearFocusTarget, setMuted, blockedIds, unblock } = useApp()
   const [showAdd, setShowAdd] = useState(false)
   const [showInfo, setShowInfo] = useState(false)
   const now = useNow()
@@ -112,6 +112,12 @@ export default function Chat() {
                    canDelete={(m) => m.sender_id === me.id || (active.is_group && active.is_admin)}
                    onReply={startReply} onEdit={startEdit} onDelete={setDeleting}
                    onReact={(message, emoji) => react(message.id, emoji)} />
+      {!active.is_group && other && blockedIds.has(other.id) ? (
+        <div className="blocked-bar">
+          <span>Tu as bloqué {other.username}.</span>
+          <button className="btn" onClick={() => unblock(other.id)}>Débloquer</button>
+        </div>
+      ) : (
       <Composer key={`composer-${active.id}`} replyTo={replyTo} editing={editing} onCancelContext={cancelContext} onEditLast={editLast}
                 conversationId={active.id}
                 onSend={async (text, photo) => {
@@ -125,6 +131,7 @@ export default function Chat() {
                   return result
                 }}
                 onTyping={(isTyping) => sendTyping(active.id, isTyping)} />
+      )}
 
       {deleting && (
         <ConfirmModal title="Supprimer le message" danger confirmLabel="Supprimer"

@@ -8,7 +8,7 @@ import ThemeSwitch from './ThemeSwitch'
 import './ProfileModal.css'
 
 export default function ProfileModal({ onClose }) {
-  const { api, me, setMe, avatarVersions, setAvatarVersion, refreshToken, onLogout } = useApp()
+  const { api, me, setMe, avatarVersions, setAvatarVersion, refreshToken, onLogout, blocked, unblock } = useApp()
   const input = useRef(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -158,6 +158,19 @@ export default function ProfileModal({ onClose }) {
         {pwMsg && <p className={pwMsg.ok ? 'ok-text' : 'error-text'}>{pwMsg.text}</p>}
         <p className="muted small">Tous tes autres appareils seront déconnectés.</p>
       </form>
+
+      {blocked.length > 0 && (
+        <section className="profile-section">
+          <h4>Personnes bloquées</h4>
+          {blocked.map((u) => (
+            <div key={u.id} className="blocked-row">
+              <Avatar name={u.username} userId={u.id} version={u.avatar_v} size={30} />
+              <span>{u.username}</span>
+              <button type="button" className="btn" onClick={() => unblock(u.id)}>Débloquer</button>
+            </div>
+          ))}
+        </section>
+      )}
 
       <section className="profile-section">
         <button type="button" className="btn btn-danger profile-logout" onClick={onLogout}>

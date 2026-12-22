@@ -23,6 +23,19 @@ Elle se connecte, puis change son mot de passe dans **Profil → Mot de passe**.
 
 Si les emails sont activés ([EMAIL.md](EMAIL.md)), les gens peuvent aussi le faire eux-mêmes avec « Mot de passe oublié ? » ; cette commande reste le secours.
 
+## Signalements et modération
+
+Quand quelqu'un signale un message (menu du message → « Signaler »), tu reçois un mail (adresse `ADMIN_EMAIL`, ou `SMTP_USER` par défaut) et le signalement est conservé avec une copie du message.
+
+```bash
+sudo koroba-admin reports                 # signalements en attente (qui, quoi, motif, copie du message)
+sudo koroba-admin reports resolve 3       # marquer le n°3 comme traité
+sudo koroba-admin delete-user malik       # supprimer le compte d'un abuseur (mêmes effets que « Supprimer mon compte »)
+```
+Apple (App Store) demande de traiter les signalements rapidement (en pratique sous 24 h) : regarde le mail.
+
+Côté utilisateur, **bloquer** quelqu'un masque ses messages, coupe les messages privés dans les deux sens et les notifications ; ça se défait dans Mon profil.
+
 ## Suppression de compte
 
 Chacun peut supprimer son compte dans **Mon profil**, tout en bas (confirmé par le mot de passe, ou par le pseudo pour un compte Google sans mot de passe).

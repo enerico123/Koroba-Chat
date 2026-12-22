@@ -29,6 +29,7 @@ const deleteAccount = async (io, userId) => {
   await expireForUser(userId)
   await run('DELETE FROM push_subscriptions WHERE user_id = ?', [userId])
   await run('DELETE FROM email_tokens WHERE user_id = ?', [userId])
+  await run('DELETE FROM user_blocks WHERE blocker_id = ? OR blocked_id = ?', [userId, userId])
 
   const groups = await all(
     `SELECT cm.conversation_id AS id FROM conversation_members cm
