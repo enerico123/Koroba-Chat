@@ -1,0 +1,66 @@
+name: Deploy
+
+# Déploiement automatique sur le serveur Oracle à chaque push sur main (donc à chaque merge de PR),
+# une fois les tests passés. Peut aussi être lancé à la main depuis l'onglet Actions.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Un seul déploiement à la fois ; un nouveau push attend la fin du précédent (jamais d'annulation en plein déploiement)
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    name: Déployer en production
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: ${{ vars.APP_URL }}
+    steps:
+      - name: Préparer SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_HOST_KEY: ${{ secrets.DEPLOY_HOST_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          # Empreinte du serveur fournie en secret : on refuse de parler à un autre serveur
+          printf '%s\n' "$DEPLOY_HOST_KEY" > ~/.ssh/known_hosts
+
+      - name: Mettre à jour le serveur
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER_NAME: ${{ secrets.DEPLOY_USER }}
+        # La clé est restreinte côté serveur : elle ne peut lancer que deploy/update.sh (voir docs/CICD.md)
+        run: |
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -o BatchMode=yes \
+              -o ServerAliveInterval=15 "$USER_NAME@$HOST"
+
+      - name: Vérifier que le site répond
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          for i in 1 2 3 4 5 6; do
+            if curl -fsS --max-time 10 "$APP_URL/api/" | grep -q opérationnel; then
+              echo "Le site répond : OK"; exit 0
+            fi
+            echo "Pas encore prêt ($i/6)…"; sleep 5
+          done
+          echo "Le site ne répond pas après le déploiement" >&2
+          exit 1
+
+      - name: Nettoyer les clés
+        if: always()
+        run: rm -f ~/.ssh/deploy_key ~/.ssh/known_hosts
