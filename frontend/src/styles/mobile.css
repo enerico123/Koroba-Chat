@@ -16,7 +16,7 @@ button { touch-action: manipulation; }
   /* Zones tactiles confortables (44 px, recommandation Apple / Google) */
   .icon-btn { width: 44px; height: 44px; }
   .btn { min-height: 44px; }
-  .emoji-grid button { padding: 7px 0; }
+  .emoji-grid { grid-auto-rows: 44px; }
   .reaction { padding: 5px 11px; }
 
   /* 16 px minimum dans les champs : sinon iOS zoome la page au focus */
