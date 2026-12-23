@@ -15,6 +15,12 @@ export const isSameDay = (a, b) => daysBetween(a, b) === 0
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1)
 
 // "14:05"
+// Durée d'un vocal : 72000 → « 1:12 »
+export const formatDuration = (ms) => {
+  const s = Math.round(ms / 1000)
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+
 export const formatHour = (d) => d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
 
 // Séparateur de jour dans la conversation : "Aujourd'hui", "Hier", "Mardi", "12 déc.", "12 déc. 2025"

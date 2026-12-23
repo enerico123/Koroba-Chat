@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, Check, CornerUpLeft, Pencil, Image, ImagePlay, Plus, Smile, X } from 'lucide-react'
+import { ArrowUp, Check, CornerUpLeft, Pencil, Image, ImagePlay, Mic, Plus, Smile, X } from 'lucide-react'
 import { useApp } from '../state/AppContext'
 import { photoToUpload } from '../lib/image'
 import { mediaLabel } from '../lib/preview'
+import { voicePlayer } from '../lib/voicePlayer'
+import { canRecordVoice, recordVoice } from '../lib/voiceRecorder'
 import EmojiPicker from './EmojiPicker'
 import GifPicker from './GifPicker'
 import MessageMenu from './MessageMenu'
 import Popover from './Popover'
+import VoiceBar from './VoiceBar'
 import { useIsTouch } from '../hooks/useMediaQuery'
 import './Composer.css'
 
@@ -22,6 +25,7 @@ export default function Composer({ conversationId, onSend, onTyping, replyTo, ed
   const [showAdd, setShowAdd] = useState(false) // menu du « + » : photo ou GIF
   const [showGifs, setShowGifs] = useState(false)
   const addBtn = useRef(null)
+  const [recording, setRecording] = useState(null) // enregistrement vocal en cours (voir lib/voiceRecorder)
   // Photo en préparation : { status: 'preparing' | 'uploading' | 'ready' | 'error', blob, width, height, previewUrl, id, error }
   const [photo, setPhoto] = useState(null)
   const photoInput = useRef(null)
@@ -109,7 +113,7 @@ export default function Composer({ conversationId, onSend, onTyping, replyTo, ed
     if (attachment) clearPhoto()
     signalTyping(false)
     requestAnimationFrame(resize)
-    const result = await onSend(content, attachment)
+    const result = await onSend(content, { attachment })
     if (!result.ok) {
       setError(result.error)
       setText(content) // on rend le texte pour ne rien perdre
@@ -120,8 +124,21 @@ export default function Composer({ conversationId, onSend, onTyping, replyTo, ed
   const sendGif = async (gif) => {
     setShowGifs(false)
     setError(null)
-    const result = await onSend('', null, gif)
+    const result = await onSend('', { gif })
     if (!result.ok) setError(result.error)
+  }
+
+  // Vocal : recordVoice() doit être appelé directement dans le clic
+  const startVoice = () => {
+    setError(null)
+    setShowEmoji(false)
+    voicePlayer.pause()
+    setRecording(recordVoice())
+  }
+  const endVoice = (message) => {
+    setRecording(null)
+    if (message) setError(message)
+    requestAnimationFrame(resize)
   }
 
   // Insère l'emoji à la position du curseur
@@ -187,7 +204,11 @@ export default function Composer({ conversationId, onSend, onTyping, replyTo, ed
           <button className="icon-btn" onClick={clearPhoto} aria-label="Retirer la photo"><X size={17} /></button>
         </div>
       )}
-      <div className="composer">
+      {recording && (
+        <VoiceBar session={recording} conversationId={conversationId} onDone={endVoice} onSend={(voice) => onSend('', { voice })} />
+      )}
+      {/* Seulement masqué pendant un vocal : le brouillon reste en place */}
+      <div className="composer" hidden={!!recording}>
         <input ref={photoInput} type="file" accept="image/*" hidden onChange={choosePhoto} />
         <button className={`icon-btn composer-add glass ${showAdd ? 'open' : ''}`} ref={addBtn} type="button" onMouseDown={(e) => e.preventDefault()}
                 onClick={() => (gifKey ? setShowAdd(o => !o) : photoInput.current.click())}
@@ -215,6 +236,11 @@ export default function Composer({ conversationId, onSend, onTyping, replyTo, ed
             <Popover anchor={field} side="top" align="right" className="emoji-pop" label="Emojis" onClose={() => setShowEmoji(false)}>
               <EmojiPicker onPick={insertEmoji} />
             </Popover>
+          )}
+          {canRecordVoice() && !editing && (
+            <button className="icon-btn composer-mic" type="button" onClick={startVoice} disabled={!!photo} aria-label="Enregistrer un message vocal" title="Message vocal">
+              <Mic size={21} />
+            </button>
           )}
           {/* preventDefault : le champ garde le focus, le clavier du téléphone reste ouvert */}
           <button className={`send-btn ${canSend ? 'on' : ''}`} type="button" onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()}

@@ -5,7 +5,7 @@
 //   sudo koroba-admin reports                              → signalements en attente
 //   sudo koroba-admin reports resolve <n°>                 → marquer un signalement comme traité
 //   sudo koroba-admin delete-user <pseudo|email|id>        → supprimer un compte (abus)
-//   sudo koroba-admin storage                              → place prise par les photos des discussions
+//   sudo koroba-admin storage                              → place prise par les photos et vocaux des discussions
 //   sudo koroba-admin reset-password <pseudo|email|id>     → mot de passe temporaire (affiché une fois)
 //   sudo koroba-admin reset-password <…> --password XXXX   → choisir le mot de passe soi-même
 //
@@ -20,7 +20,7 @@ const { deleteAccount } = require('../services/accountDeletion')
 
 const USAGE = `Commandes :
   list                                       liste les comptes
-  storage                                    place prise par les photos (et limite)
+  storage                                    place prise par les photos et vocaux (et limite)
   reports [resolve <n°>]                     signalements en attente / marquer comme traité
   delete-user <pseudo|email|id>              supprime le compte (mêmes effets que « Supprimer mon compte »)
   reset-password <pseudo|email|id> [--password XXXX]
@@ -64,7 +64,7 @@ const commands = {
     if (rows.length === 0) return console.log('Aucun signalement en attente.')
     for (const r of rows) {
       console.log(`#${r.id}  ${r.created_at}  ${r.reporter} a signalé ${r.reported} (compte #${r.reported_user_id})  motif : ${r.reason}`)
-      console.log(`     « ${(r.message_content || '(vide)').slice(0, 200)} »${r.has_photo ? '  [photo]' : ''}${r.gif_url ? `\n     GIF : ${r.gif_url}` : ''}${r.details ? `\n     précision : ${r.details}` : ''}`)
+      console.log(`     « ${(r.message_content || '(vide)').slice(0, 200)} »${r.has_photo ? '  [photo]' : ''}${r.has_voice ? '  [message vocal]' : ''}${r.gif_url ? `\n     GIF : ${r.gif_url}` : ''}${r.details ? `\n     précision : ${r.details}` : ''}`)
     }
     console.log(`\n${rows.length} en attente. Traiter : « reports resolve <n°> » ; supprimer le compte : « delete-user <pseudo> ».`)
   },
@@ -82,8 +82,8 @@ const commands = {
   async storage() {
     const s = await attachments.stats()
     const fmt = (b) => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(2)} Go` : `${(b / 1024 ** 2).toFixed(1)} Mo`)
-    console.log(`Photos disponibles : ${s.count} (${fmt(s.bytes)} sur ${fmt(s.quotaBytes)} autorisés, ${Math.round(100 * s.bytes / s.quotaBytes)} %)`)
-    console.log(`Photos supprimées pour faire de la place : ${s.expired}`)
+    console.log(`Photos et vocaux disponibles : ${s.count}, dont ${s.voices} vocaux (${fmt(s.bytes)} sur ${fmt(s.quotaBytes)} autorisés, ${Math.round(100 * s.bytes / s.quotaBytes)} %)`)
+    console.log(`Photos et vocaux supprimés pour faire de la place : ${s.expired}`)
     console.log(`Dossier : ${s.dir}`)
   },
 

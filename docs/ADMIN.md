@@ -47,16 +47,16 @@ Ce qui se passe, et que tu peux expliquer à tes amis :
 
 Rien n'est récupérable ensuite, sauf en restaurant une sauvegarde de la base.
 
-## Place prise par les photos
+## Place prise par les photos et les vocaux
 
 ```bash
 sudo koroba-admin storage
 ```
-Affiche le nombre de photos, la place utilisée sur la limite (5 Go par défaut) et combien ont été supprimées pour faire de la place.
+Affiche le nombre de photos et de vocaux, la place utilisée sur la limite commune (5 Go par défaut) et combien ont été supprimés pour faire de la place.
 Pour changer la limite : `ATTACHMENTS_MAX_MB=3000` dans `/opt/koroba-chat/backend/.env`, puis `sudo systemctl restart koroba-chat`.
 
-Quand la limite est dépassée, les photos les **plus anciennes** sont supprimées une par une (le message reste, avec « Photo indisponible »).
-Supprimer un message ou une discussion supprime aussi ses photos. Une photo envoyée mais jamais publiée est effacée au bout d'une heure.
+Quand la limite est dépassée, les photos et vocaux les **plus anciens** sont supprimés un par un (le message reste, avec « Photo indisponible » ou « Vocal indisponible »). Une minute de vocal pèse de 0,4 à 1 Mo.
+Supprimer un message ou une discussion supprime aussi ses photos et vocaux. Un fichier envoyé mais jamais publié est effacé au bout d'une heure.
 
 ## Ailleurs dans la doc
 - Déploiement automatique : [CICD.md](CICD.md) · Connexion Google : [GOOGLE.md](GOOGLE.md)

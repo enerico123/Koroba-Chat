@@ -31,12 +31,12 @@ const privacy = () => page('Politique de confidentialité', `
 <h2>Ce qui est enregistré</h2>
 <ul>
 <li><strong>Ton compte</strong> : pseudo, adresse email, mot de passe (sous forme d'empreinte illisible), date d'inscription, dernière connexion et photo de profil si tu en mets une. Avec la connexion Google : l'identifiant de ton compte Google.</li>
-<li><strong>Tes discussions</strong> : messages, photos et GIFs envoyés, réactions, groupes et leurs membres, messages lus, discussions en sourdine.</li>
+<li><strong>Tes discussions</strong> : messages, photos, messages vocaux et GIFs envoyés, réactions, groupes et leurs membres, messages lus, discussions en sourdine.</li>
 <li><strong>Les notifications</strong> : l'adresse technique de ton appareil, si tu les actives.</li>
 <li><strong>Les blocages et signalements</strong> : qui tu as bloqué, et les messages signalés.</li>
 <li><strong>Ton adresse IP</strong> : utilisée en mémoire pour limiter les abus (trop de tentatives de connexion, par exemple).</li>
 </ul>
-<p>Les photos sont réduites sur ton appareil avant l'envoi, ce qui retire les informations cachées comme le lieu de prise de vue.</p>
+<p>Les photos sont réduites sur ton appareil avant l'envoi, ce qui retire les informations cachées comme le lieu de prise de vue. Le micro n'est utilisé que pendant l'enregistrement d'un message vocal, quand tu touches le bouton micro.</p>
 
 <h2>À quoi ça sert</h2>
 <p>Uniquement à faire fonctionner la messagerie : te connecter, transmettre tes messages, te prévenir, et protéger le service contre les abus.</p>
@@ -55,13 +55,13 @@ const privacy = () => page('Politique de confidentialité', `
 <h2>Combien de temps</h2>
 <ul>
 <li>Ton compte et tes messages : tant que tu ne les supprimes pas.</li>
-<li>Les photos : l'espace est limité, les plus anciennes sont effacées quand il est plein.</li>
+<li>Les photos et les messages vocaux : l'espace est limité, les plus anciens sont effacés quand il est plein.</li>
 <li>Les signalements : jusqu'à leur traitement, puis 90 jours.</li>
 <li>Les sauvegardes : seules les 14 dernières sont gardées (une par nuit, et une avant chaque mise à jour). Une donnée supprimée peut donc y rester jusqu'à deux semaines.</li>
 </ul>
 
 <h2>Supprimer tes données</h2>
-<p>Dans l'appli : <strong>Mon profil → Supprimer mon compte</strong>. Tes messages, photos et réactions sont effacés, et ton pseudo et ton email sont retirés de ton compte. Peuvent rester : les annonces de groupe qui citent ton ancien pseudo (« X a ajouté Y ») et les copies de messages signalés, pour la durée indiquée plus haut.</p>
+<p>Dans l'appli : <strong>Mon profil → Supprimer mon compte</strong>. Tes messages, photos, vocaux et réactions sont effacés, et ton pseudo et ton email sont retirés de ton compte. Peuvent rester : les annonces de groupe qui citent ton ancien pseudo (« X a ajouté Y ») et les copies de messages signalés, pour la durée indiquée plus haut.</p>
 
 <h2>Tes droits</h2>
 <p>Tu peux demander à consulter, corriger, récupérer ou effacer tes données en écrivant à ${contact()}. En France, tu peux aussi saisir la <a href="https://www.cnil.fr">CNIL</a>.</p>`)
