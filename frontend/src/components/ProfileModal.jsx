@@ -2,8 +2,9 @@ import { useRef, useState } from 'react'
 import { Camera, ChevronRight, LogOut, Trash2 } from 'lucide-react'
 import Modal from './Modal'
 import Avatar from './Avatar'
+import AvatarCropper from './AvatarCropper'
 import { useApp } from '../state/AppContext'
-import { photoToAvatar } from '../lib/image'
+import { openForCrop } from '../lib/image'
 import ThemeSwitch from './ThemeSwitch'
 import LegalLinks from './LegalLinks'
 import './ProfileModal.css'
@@ -14,6 +15,9 @@ export default function ProfileModal({ onClose }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const version = avatarVersions[me.id] !== undefined ? avatarVersions[me.id] : me.avatar_v
+
+  // Photo choisie, en cours de recadrage
+  const [cropping, setCropping] = useState(null)
 
   // Pseudo
   const [username, setUsername] = useState(me.username || '')
@@ -56,14 +60,18 @@ export default function ProfileModal({ onClose }) {
     setBusy(true)
     setError(null)
     try {
-      const blob = await photoToAvatar(file)
-      const { avatar_v } = await api.put('/users/me/avatar', blob, { raw: 'image/jpeg' })
-      setMe((m) => ({ ...m, avatar_v }))
-      setAvatarVersion(me.id, avatar_v)
+      setCropping(await openForCrop(file))
     } catch (err) {
       setError(err.message)
     }
     setBusy(false)
+  }
+
+  const savePhoto = async (blob) => {
+    const { avatar_v } = await api.put('/users/me/avatar', blob, { raw: 'image/jpeg' })
+    setMe((m) => ({ ...m, avatar_v }))
+    setAvatarVersion(me.id, avatar_v)
+    setCropping(null)
   }
 
   const remove = async () => {
@@ -205,6 +213,7 @@ export default function ProfileModal({ onClose }) {
         )}
         <LegalLinks />
       </section>
+      {cropping && <AvatarCropper source={cropping} onSave={savePhoto} onClose={() => setCropping(null)} />}
     </Modal>
   )
 }
