@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { mediaLabel } from '../lib/preview'
 
 const newClientId = () =>
   (globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`).replace(/[^A-Za-z0-9_-]/g, '')
@@ -16,7 +17,7 @@ const load = (userId) => {
 // Si la connexion est mauvaise ou coupée, il attend et repart tout seul à la reconnexion — sans doublon, car chaque
 // message porte un clientId que le serveur reconnaît. Conservée dans le localStorage : survit à un rechargement.
 //
-// Un item : { clientId, conversationId, content, attachment: {id, width, height}|null, replyTo: {id, username, content}|null, createdAt, status, error, permanent }
+// Un item : { clientId, conversationId, content, attachment: {id, width, height}|null, gif: {id, url, width, height}|null, replyTo: {id, username, content}|null, createdAt, status, error, permanent }
 //   status : 'sending' (en cours ou en attente de connexion) | 'failed' (échec : bouton Réessayer)
 export const useOutbox = (socket, connected, userId, onDelivered) => {
   const [items, setItems] = useState(() => load(userId))
@@ -45,7 +46,7 @@ export const useOutbox = (socket, connected, userId, onDelivered) => {
     update(item.clientId, { status: 'sending', error: null })
     s.timeout(10000).emit('send_message', {
       conversationId: item.conversationId, content: item.content, replyTo: item.replyTo?.id, clientId: item.clientId,
-      attachmentId: item.attachment?.id
+      attachmentId: item.attachment?.id, gif: item.gif || undefined
     }, (err, reply) => {
       inflight.current.delete(item.clientId)
       if (err) {
@@ -84,11 +85,12 @@ export const useOutbox = (socket, connected, userId, onDelivered) => {
   // À la (re)connexion : on renvoie ce qui n'est pas parti
   useEffect(() => { if (connected) flush() }, [connected, flush])
 
-  const enqueue = useCallback(({ conversationId, content, replyTo = null, attachment = null }) => {
+  const enqueue = useCallback(({ conversationId, content, replyTo = null, attachment = null, gif = null }) => {
     const item = {
       clientId: newClientId(), conversationId, content,
       attachment: attachment ? { id: attachment.id, width: attachment.width, height: attachment.height } : null, // photo déjà envoyée au serveur
-      replyTo: replyTo ? { id: replyTo.id, username: replyTo.username, content: replyTo.content || (replyTo.attachment ? '📷 Photo' : '') } : null,
+      gif,
+      replyTo: replyTo ? { id: replyTo.id, username: replyTo.username, content: replyTo.content || mediaLabel(replyTo) } : null,
       createdAt: new Date().toISOString(), status: 'sending', error: null, permanent: false
     }
     itemsRef.current = [...itemsRef.current, item]

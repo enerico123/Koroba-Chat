@@ -15,6 +15,7 @@ Elle s'utilise dans le navigateur **et s'installe sur l'écran d'accueil du tél
 
 **Compte**
 - Inscription / connexion (mot de passe bcrypt) ou **Connexion avec Google** ([docs/GOOGLE.md](docs/GOOGLE.md))
+- **GIFs** (GIPHY) : bouton « + » → GIF, tendances et recherche, envoi en un appui (à activer avec une clé gratuite, voir [docs/GIPHY.md](docs/GIPHY.md))
 - Photo de profil, changement de pseudo (15 caractères max) et de mot de passe (les autres appareils sont déconnectés)
 - **Signaler et bloquer** : menu d'un message → « Signaler » (l'administrateur reçoit un mail) ou « Bloquer » (ses messages sont masqués, plus de messages privés ni de notifications) ; liste des personnes bloquées dans Mon profil ([docs/ADMIN.md](docs/ADMIN.md) pour traiter les signalements)
 - **Suppression de compte** (Mon profil, tout en bas) : messages et photos effacés, groupes quittés, pseudo et email libérés
@@ -86,6 +87,7 @@ Générer un secret : `node -e "console.log(require('crypto').randomBytes(32).to
 | `GOOGLE_CLIENT_ID` | non | Active « Continuer avec Google » |
 | `APP_URL`, `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | non | Active les emails (mot de passe oublié, confirmation) : [docs/EMAIL.md](docs/EMAIL.md) |
 | `ALLOW_REGISTRATION` | non | `false` ferme les inscriptions (Google compris) |
+| `GIPHY_API_KEY` | non | Active les GIFs ([docs/GIPHY.md](docs/GIPHY.md)) |
 | `ATTACHMENTS_MAX_MB` | non | Place maximale des photos (5120 = 5 Go par défaut) |
 | `PORT`, `HOST`, `DB_PATH`, `TRUST_PROXY`, `CORS_ORIGIN` | non | Réglages de production |
 | `VAPID_SUBJECT`, `SESSION_CHECK_MS`, `*_RATE_MAX` | non | Notifications, vérification des sessions, limites anti-abus |
@@ -112,6 +114,7 @@ Toutes les routes sauf `/auth/*` demandent `Authorization: Bearer <jeton>`. Les 
 | `GET /legal/confidentialite`, `GET /legal/support` | Pages publiques (contact : `SUPPORT_EMAIL`) |
 | `GET /blocks`, `PUT /blocks/:userId`, `DELETE /blocks/:userId`, `POST /reports` | Personnes bloquées ; signaler un message |
 | `POST /attachments?conversationId=` (corps JPEG), `GET /attachments/:id` | Envoyer une photo (puis `attachmentId` dans le message) / la lire (membres seulement, 410 si supprimée) |
+| `GET /gifs/config` | Clé GIPHY (null si désactivé) ; un GIF s'envoie avec `gif: { id, url, width, height }` dans le message |
 | `GET /push/key`, `POST /push/subscribe`, `POST /push/unsubscribe`, `POST /push/test` | Notifications push |
 
 ### WebSocket (socket.io)

@@ -4,14 +4,15 @@ const { cleanMessage, parseId } = require('./validate')
 const { getReactions } = require('./reactions')
 const { expireForMessage } = require('./attachments')
 const { isBlockedEitherWay } = require('./blocks')
+const { cleanGif, parseGif } = require('./gifs')
 
 // Colonnes d'un message + auteur + message cité (réponse)
 const SELECT_MESSAGES = `
-  SELECT m.id, m.conversation_id, m.sender_id, m.content, m.type, m.created_at, m.edited_at, m.is_deleted, m.client_id,
+  SELECT m.id, m.conversation_id, m.sender_id, m.content, m.type, m.created_at, m.edited_at, m.is_deleted, m.client_id, m.gif,
          u.username, u.avatar_v AS u_avatar_v,
          r.id AS r_id, r.sender_id AS r_sender_id, ru.username AS r_username,
          substr(r.content, 1, 200) AS r_content, r.is_deleted AS r_deleted, r.type AS r_type,
-         EXISTS(SELECT 1 FROM attachments WHERE message_id = r.id) AS r_att,
+         EXISTS(SELECT 1 FROM attachments WHERE message_id = r.id) AS r_att, r.gif IS NOT NULL AS r_gif,
          a.id AS a_id, a.width AS a_w, a.height AS a_h, a.available AS a_ok
   FROM messages m
   JOIN users u ON u.id = m.sender_id
@@ -35,6 +36,7 @@ const shapeMessage = (row) => ({
   is_deleted: !!row.is_deleted,
   // Photo jointe : available = false quand elle a été supprimée (quota dépassé)
   attachment: row.a_id && !row.is_deleted ? { id: row.a_id, width: row.a_w, height: row.a_h, available: !!row.a_ok } : null,
+  gif: row.is_deleted ? null : parseGif(row.gif),
   reactions: [], // rempli par withReactions()
   reply_to: row.r_id
     ? {
@@ -43,7 +45,8 @@ const shapeMessage = (row) => ({
         username: row.r_username,
         content: row.r_deleted ? null : row.r_content,
         is_deleted: !!row.r_deleted,
-        has_attachment: !!row.r_att
+        has_attachment: !!row.r_att,
+        has_gif: !!row.r_gif
       }
     : null
 })
@@ -120,15 +123,19 @@ class HttpError extends Error {
 // (même clientId du même auteur) avait déjà été enregistré (renvoi après une coupure) : il ne faut alors ni le rediffuser
 // ni renotifier.
 const CLIENT_ID_RE = /^[A-Za-z0-9_-]{8,64}$/
-const createMessage = async ({ conversationId, senderId, content, replyTo = null, clientId = null, attachmentId = null }) => {
+const createMessage = async ({ conversationId, senderId, content, replyTo = null, clientId = null, attachmentId = null, gif = null }) => {
   const convId = parseId(conversationId)
   if (!convId) throw new HttpError(400, 'Conversation invalide')
 
   // Une photo peut partir sans texte
   const attId = attachmentId === null || attachmentId === undefined ? null : parseId(attachmentId)
   if (attachmentId !== null && attachmentId !== undefined && !attId) throw new HttpError(400, 'Photo invalide')
+  // Un GIF part toujours seul : ni texte, ni photo
+  const gifData = gif === null || gif === undefined ? null : cleanGif(gif)
+  if (gif !== null && gif !== undefined && !gifData) throw new HttpError(400, 'GIF invalide')
   const blank = content === null || content === undefined || (typeof content === 'string' && content.trim() === '')
-  const text = attId && blank ? '' : cleanMessage(content)
+  if (gifData && (attId || !blank)) throw new HttpError(400, 'Un GIF part seul, sans texte ni photo')
+  const text = (attId || gifData) && blank ? '' : cleanMessage(content)
   if (text === null) throw new HttpError(400, 'Message vide ou trop long')
 
   if (!(await isMember(convId, senderId))) {
@@ -170,8 +177,8 @@ const createMessage = async ({ conversationId, senderId, content, replyTo = null
   let inserted
   try {
     inserted = await run(
-      'INSERT INTO messages (conversation_id, sender_id, content, reply_to, client_id) VALUES (?, ?, ?, ?, ?)',
-      [convId, senderId, text, replyId, cid]
+      'INSERT INTO messages (conversation_id, sender_id, content, reply_to, client_id, gif) VALUES (?, ?, ?, ?, ?, ?)',
+      [convId, senderId, text, replyId, cid, gifData && JSON.stringify(gifData)]
     )
   } catch (err) {
     // Deux envois du même message en même temps : l'index unique a tranché, on renvoie celui qui a gagné
@@ -214,7 +221,7 @@ const loadForChange = async (messageId, userId) => {
   const id = parseId(messageId)
   if (!id) throw new HttpError(400, 'Message invalide')
   const row = await get(
-    `SELECT m.id, m.conversation_id, m.sender_id, m.type, m.is_deleted FROM messages m WHERE m.id = ?`,
+    `SELECT m.id, m.conversation_id, m.sender_id, m.type, m.is_deleted, m.gif FROM messages m WHERE m.id = ?`,
     [id]
   )
   // 404 aussi pour un message d'une conversation dont je ne fais pas partie : on ne révèle rien
@@ -228,6 +235,7 @@ const loadForChange = async (messageId, userId) => {
 const editMessage = async ({ messageId, userId, content }) => {
   const row = await loadForChange(messageId, userId)
   if (row.sender_id !== userId) throw new HttpError(403, 'Tu ne peux modifier que tes propres messages')
+  if (row.gif) throw new HttpError(400, 'Un GIF ne se modifie pas')
   const text = cleanMessage(content)
   if (!text) throw new HttpError(400, 'Message vide ou trop long')
   await run('UPDATE messages SET content = ?, edited_at = CURRENT_TIMESTAMP WHERE id = ?', [text, row.id])
@@ -246,7 +254,7 @@ const deleteMessage = async ({ messageId, userId }) => {
     )
     if (!me?.is_group || !me.is_admin) throw new HttpError(403, 'Tu ne peux supprimer que tes propres messages')
   }
-  await run("UPDATE messages SET is_deleted = 1, content = '' WHERE id = ?", [row.id])
+  await run("UPDATE messages SET is_deleted = 1, content = '', gif = NULL WHERE id = ?", [row.id])
   await run('DELETE FROM message_reactions WHERE message_id = ?', [row.id])
   await expireForMessage(row.id) // sa photo (s'il y en a une) libère sa place
   return { id: row.id, conversationId: row.conversation_id }

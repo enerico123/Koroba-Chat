@@ -123,7 +123,8 @@ const initSocket = (server, { corsOrigins = [] } = {}) => {
           content: data?.content,
           replyTo: data?.replyTo,
           clientId: data?.clientId,
-          attachmentId: data?.attachmentId
+          attachmentId: data?.attachmentId,
+          gif: data?.gif
         })
         // Diffusé à tous les membres connectés de la conv (sauf renvoi d'un message déjà enregistré)
         if (!duplicate) {

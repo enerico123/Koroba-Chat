@@ -30,7 +30,7 @@ const notifyNewMessage = async (io, message) => {
     if (targets.length === 0) return
 
     const text = clip(message.content || '', 140)
-    const body = message.attachment ? `📷 ${text || 'Photo'}` : text
+    const body = message.attachment ? `📷 ${text || 'Photo'}` : message.gif ? 'GIF' : text
     await sendToUsers(targets, {
       title: conv.is_group ? (conv.name || 'Groupe') : message.username,
       body: conv.is_group ? `${message.username} : ${body}` : body,

@@ -3,6 +3,8 @@
 .composer { display: flex; align-items: flex-end; gap: 8px; pointer-events: none; }
 .composer > * { pointer-events: auto; }
 .icon-btn.composer-add { width: 46px; height: 46px; }
+.composer-add svg { transition: transform 0.3s var(--spring); }
+.composer-add.open svg { transform: rotate(45deg); }
 .composer-field { flex: 1; min-width: 0; display: flex; align-items: flex-end; border-radius: 23px; transition: border-color 0.2s; }
 .composer-field:focus-within { border-color: var(--accent); }
 .composer-field textarea {

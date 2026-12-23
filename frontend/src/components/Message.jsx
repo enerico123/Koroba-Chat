@@ -1,7 +1,9 @@
 import { memo, useCallback, useRef, useState } from 'react'
 import { AlertCircle, Ban, Clock, Copy, CornerUpLeft, Flag, MoreHorizontal, Pencil, SmilePlus, Trash2 } from 'lucide-react'
+import { mediaLabel } from '../lib/preview'
 import { formatHour, parseServerDate } from '../lib/format'
 import Photo from './Photo'
+import Gif from './Gif'
 import ReportModal from './ReportModal'
 import ConfirmModal from './ConfirmModal'
 import MessageMenu from './MessageMenu'
@@ -64,12 +66,12 @@ function Message({ message, mine, meId, first, last, fresh, withAvatar, showSend
 
   const deleted = message.is_deleted
   const quote = message.reply_to
-  const bigEmoji = !deleted && !quote && !message.attachment && BIG_EMOJI_RE.test(message.content || '')
+  const bigEmoji = !deleted && !quote && !message.attachment && !message.gif && BIG_EMOJI_RE.test(message.content || '')
 
   const items = [
     { label: 'Répondre', icon: <CornerUpLeft size={16} />, onClick: () => onReply(message) },
     message.content && { label: 'Copier le texte', icon: <Copy size={16} />, onClick: () => navigator.clipboard?.writeText(message.content) },
-    mine && { label: 'Modifier', icon: <Pencil size={16} />, onClick: () => onEdit(message) },
+    mine && !message.gif && { label: 'Modifier', icon: <Pencil size={16} />, onClick: () => onEdit(message) },
     !mine && !message.local && { label: 'Signaler', icon: <Flag size={16} />, onClick: () => setReporting(true) },
     !mine && !message.local && { label: `Bloquer ${message.username}`, icon: <Ban size={16} />, danger: true, onClick: () => setBlocking(true) },
     canDelete && { label: 'Supprimer', icon: <Trash2 size={16} />, danger: true, onClick: () => onDelete(message) }
@@ -107,18 +109,19 @@ function Message({ message, mine, meId, first, last, fresh, withAvatar, showSend
         {showSender && <span className="msg-sender">{message.username}</span>}
         <div className="msg-line">
           {mine && actions}
-          <div className={`msg-bubble ${deleted ? 'deleted' : ''} ${!deleted && message.attachment ? 'has-photo' : ''} ${bigEmoji ? 'big-emoji' : ''}`} {...press} onClick={onBubbleClick}
+          <div className={`msg-bubble ${deleted ? 'deleted' : ''} ${!deleted && (message.attachment || message.gif) ? 'has-photo' : ''} ${bigEmoji ? 'big-emoji' : ''} ${!deleted && message.gif && !quote ? 'gif-only' : ''}`} {...press} onClick={onBubbleClick}
                title={date ? date.toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' }) : undefined}>
             {quote && !deleted && (
               <button className="msg-quote" onClick={() => onJump(quote.id)}>
                 <strong>{quote.username}</strong>
-                <span>{quote.is_deleted ? 'Message supprimé' : quote.content || (quote.has_attachment ? '📷 Photo' : '')}</span>
+                <span>{quote.is_deleted ? 'Message supprimé' : quote.content || mediaLabel(quote)}</span>
               </button>
             )}
             {deleted
               ? <span className="msg-deleted-text">Ce message a été supprimé</span>
               : (<>
                   {message.attachment && <Photo attachment={message.attachment} />}
+                  {message.gif && <Gif gif={message.gif} />}
                   {message.content ? <span className="msg-text">{renderText(message.content)}</span> : null}
                 </>)}
             {heartPop && <span className="heart-pop" aria-hidden="true">❤️</span>}

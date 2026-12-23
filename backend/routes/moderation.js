@@ -3,6 +3,7 @@ const { run, get } = require('../services/db')
 const { isMember } = require('../services/membership')
 const { parseId } = require('../services/validate')
 const { listBlocked, announceBlocks } = require('../services/blocks')
+const { parseGif } = require('../services/gifs')
 const mailer = require('../services/mailer')
 
 const blocks = express.Router()
@@ -60,7 +61,7 @@ reports.post('/', async (req, res) => {
   if (!REASONS.includes(reason)) return res.status(400).json({ error: 'Choisis un motif' })
   try {
     const m = await get(
-      `SELECT m.id, m.conversation_id, m.sender_id, m.content, m.is_deleted, m.type,
+      `SELECT m.id, m.conversation_id, m.sender_id, m.content, m.is_deleted, m.type, m.gif,
               EXISTS(SELECT 1 FROM attachments WHERE message_id = m.id) AS has_photo, u.username
        FROM messages m JOIN users u ON u.id = m.sender_id WHERE m.id = ?`,
       [messageId]
@@ -73,10 +74,11 @@ reports.post('/', async (req, res) => {
     const { today } = await get(`SELECT COUNT(*) AS today FROM reports WHERE reporter_id = ? AND created_at > datetime('now', '-1 day')`, [req.user.id])
     if (today >= MAX_REPORTS_PER_DAY) return res.status(429).json({ error: 'Trop de signalements aujourd\'hui' })
 
+    const gifUrl = parseGif(m.gif)?.url || null
     const inserted = await run(
-      `INSERT OR IGNORE INTO reports (reporter_id, reported_user_id, conversation_id, message_id, message_content, has_photo, reason, details)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [req.user.id, m.sender_id, m.conversation_id, m.id, m.is_deleted ? '' : m.content, m.has_photo, reason, details || null]
+      `INSERT OR IGNORE INTO reports (reporter_id, reported_user_id, conversation_id, message_id, message_content, has_photo, gif_url, reason, details)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [req.user.id, m.sender_id, m.conversation_id, m.id, m.is_deleted ? '' : m.content, m.has_photo, gifUrl, reason, details || null]
     )
     // Prévient l'administrateur par email (si les emails sont activés) ; un signalement déjà fait n'envoie rien de plus
     const to = process.env.ADMIN_EMAIL || process.env.SMTP_USER
@@ -84,7 +86,7 @@ reports.post('/', async (req, res) => {
       const reporter = await get('SELECT username FROM users WHERE id = ?', [req.user.id])
       mailer.sendMail({
         to, subject: `Signalement #${inserted.lastID} — Koroba-Chat`,
-        text: `${reporter.username} a signalé un message de ${m.username} (motif : ${reason}).\n\n« ${(m.content || '').slice(0, 300)} »${m.has_photo ? ' [+ photo]' : ''}\n${details ? `\nPrécision : ${details}\n` : ''}\nSur le serveur : sudo koroba-admin reports`
+        text: `${reporter.username} a signalé un message de ${m.username} (motif : ${reason}).\n\n« ${(m.content || '').slice(0, 300)} »${m.has_photo ? ' [+ photo]' : ''}${gifUrl ? `\nGIF : ${gifUrl}` : ''}\n${details ? `\nPrécision : ${details}\n` : ''}\nSur le serveur : sudo koroba-admin reports`
       }).catch((err) => console.error('Mail de signalement impossible :', err.message))
     }
     res.status(201).json({ ok: true })

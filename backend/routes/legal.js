@@ -31,7 +31,7 @@ const privacy = () => page('Politique de confidentialité', `
 <h2>Ce qui est enregistré</h2>
 <ul>
 <li><strong>Ton compte</strong> : pseudo, adresse email, mot de passe (sous forme d'empreinte illisible), date d'inscription, dernière connexion et photo de profil si tu en mets une. Avec la connexion Google : l'identifiant de ton compte Google.</li>
-<li><strong>Tes discussions</strong> : messages, photos envoyées, réactions, groupes et leurs membres, messages lus, discussions en sourdine.</li>
+<li><strong>Tes discussions</strong> : messages, photos et GIFs envoyés, réactions, groupes et leurs membres, messages lus, discussions en sourdine.</li>
 <li><strong>Les notifications</strong> : l'adresse technique de ton appareil, si tu les actives.</li>
 <li><strong>Les blocages et signalements</strong> : qui tu as bloqué, et les messages signalés.</li>
 <li><strong>Ton adresse IP</strong> : utilisée en mémoire pour limiter les abus (trop de tentatives de connexion, par exemple).</li>
@@ -49,6 +49,7 @@ const privacy = () => page('Politique de confidentialité', `
 <li><strong>Oracle Cloud</strong> héberge le serveur.</li>
 <li><strong>Apple, Google ou Mozilla</strong>, selon ton navigateur, acheminent les notifications. Leur contenu est chiffré jusqu'à ton appareil.</li>
 <li><strong>Google</strong> : si tu choisis « Continuer avec Google », et pour l'envoi des emails (confirmation d'adresse, mot de passe oublié, signalements). Le bouton Google est chargé depuis ses serveurs sur l'écran de connexion.</li>
+<li><strong>GIPHY</strong> fournit les GIFs. Quand tu en cherches un ou qu'un GIF s'affiche dans une discussion, ton appareil contacte directement ses serveurs : GIPHY voit donc ta recherche et ton adresse IP, mais ni ton compte ni tes messages.</li>
 </ul>
 
 <h2>Combien de temps</h2>

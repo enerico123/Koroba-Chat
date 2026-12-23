@@ -90,3 +90,8 @@
 .msg-bubble.has-photo .msg-text { display: block; padding: 6px 9px 0; }
 .msg-bubble.has-photo .msg-quote { margin: 0 0 4px; border-radius: 16px; }
 .msg-bubble.has-photo .msg-time { margin: 5px 7px 3px 10px; }
+
+/* GIF seul : pas de bulle autour, l'heure est posée sur l'image */
+.msg-row .msg-bubble.gif-only { padding: 0; background: none; }
+.gif-only .photo { border-radius: inherit; }
+.msg-bubble.gif-only .msg-time { position: absolute; right: 8px; bottom: 8px; margin: 0; padding: 4px 8px; border-radius: 999px; background: rgba(0, 0, 0, 0.5); color: #fff; opacity: 1; pointer-events: none; }
