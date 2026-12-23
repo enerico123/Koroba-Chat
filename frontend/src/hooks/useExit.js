@@ -18,11 +18,15 @@ export const useExit = (ref) => {
       const videos = el.querySelectorAll('video')
       ghost.querySelectorAll('video').forEach((v, i) => {
         const canvas = document.createElement('canvas')
+        canvas.dataset.still = ''
         canvas.width = videos[i].videoWidth
         canvas.height = videos[i].videoHeight
         try { canvas.getContext('2d').drawImage(videos[i], 0, 0) } catch { /* pas encore chargée */ }
         v.replaceWith(canvas)
       })
+      // Un canvas copié perd aussi son contenu
+      const drawn = [...el.querySelectorAll('canvas')]
+      ghost.querySelectorAll('canvas:not([data-still])').forEach((c, i) => { if (drawn[i].width) c.getContext('2d').drawImage(drawn[i], 0, 0) })
       ghost.classList.add('closing')
       ghost.inert = true
       ghost.setAttribute('aria-hidden', 'true')
