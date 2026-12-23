@@ -12,7 +12,7 @@ const SELECT_CONVERSATIONS = `
             WHERE m.conversation_id = c.id AND m.id > cm.last_read_message_id
               AND m.sender_id != @me AND m.is_deleted = 0 AND m.type != 'system') AS unread_count,
          lm.id AS lm_id, substr(lm.content, 1, 140) AS lm_content, lm.created_at AS lm_created_at,
-         EXISTS(SELECT 1 FROM attachments WHERE message_id = lm.id) AS lm_att, lm.gif IS NOT NULL AS lm_gif,
+         (SELECT kind FROM attachments WHERE message_id = lm.id) AS lm_att, lm.gif IS NOT NULL AS lm_gif,
          lm.sender_id AS lm_sender_id, lm.is_deleted AS lm_deleted, lm.type AS lm_type, lu.username AS lm_username,
          ou.id AS ou_id, ou.username AS ou_username, ou.last_seen AS ou_last_seen, ${avatarV('ou')} AS ou_avatar_v
   FROM conversations c
@@ -44,7 +44,8 @@ const shape = (row) => ({
         username: row.lm_username,
         content: row.lm_deleted ? null : row.lm_content,
         is_deleted: !!row.lm_deleted,
-        has_attachment: !!row.lm_att && !row.lm_deleted,
+        has_attachment: row.lm_att === 'photo' && !row.lm_deleted,
+        has_voice: row.lm_att === 'voice' && !row.lm_deleted,
         has_gif: !!row.lm_gif && !row.lm_deleted,
         type: row.lm_type,
         created_at: row.lm_created_at

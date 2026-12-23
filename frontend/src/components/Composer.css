@@ -2,6 +2,7 @@
 .composer-wrap > * { pointer-events: auto; }
 .composer { display: flex; align-items: flex-end; gap: 8px; pointer-events: none; }
 .composer > * { pointer-events: auto; }
+.composer[hidden] { display: none; }
 .icon-btn.composer-add { width: 46px; height: 46px; }
 .composer-add svg { transition: transform 0.3s var(--spring); }
 .composer-add.open svg { transform: rotate(45deg); }

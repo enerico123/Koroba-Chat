@@ -1459,3 +1459,59 @@ test('GIFs : envoi, adresses Giphy uniquement, aperçus, signalement, suppressio
   assert.equal((await read('SELECT gif_url FROM reports WHERE message_id = ?')).gif_url, gif.url)
   assert.equal((await read('SELECT gif FROM messages WHERE id = ?')).gif, null)
 })
+
+test('vocaux : envoi, formats, accès réservé aux membres, aperçus, signalement, suppression', async () => {
+  const a = await register('voc_a')
+  const b = await register('voc_b')
+  const out = await register('voc_out')
+  const conv = (await call('POST', '/conversations', { token: a.token, body: { is_group: false, members: [b.userId] } })).data
+  const sa = await connect(a.token)
+  const sb = await connect(b.token)
+  const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypmp42'), Buffer.alloc(500, 3)])
+  const webm = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(500, 3)])
+  const upload = (token, body, { type = 'audio/mp4;codecs=mp4a.40.2', duration = 4200, peaks = '0,50,100', conversationId = conv.id } = {}) =>
+    fetch(BASE + `/attachments/voice?conversationId=${conversationId}&duration=${duration}&peaks=${peaks}`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': type }, body })
+  const file = (token, id) => fetch(BASE + `/attachments/${id}`, token ? { headers: { Authorization: `Bearer ${token}` } } : {})
+
+  // Refus : pas membre, pas du son, durée absurde, trop lourd
+  assert.equal((await upload(out.token, mp4)).status, 404)
+  assert.equal((await upload(a.token, Buffer.from('<script>alert(1)</script>'.repeat(9)))).status, 400)
+  assert.equal((await upload(a.token, mp4, { type: 'text/html' })).status, 400)
+  assert.equal((await upload(a.token, mp4, { duration: 0 })).status, 400)
+  assert.equal((await upload(a.token, mp4, { duration: 3600000 })).status, 400)
+  assert.equal((await upload(a.token, Buffer.concat([mp4, Buffer.alloc(6.5 * 1024 * 1024)]))).status, 413)
+
+  const up = await upload(a.token, mp4)
+  assert.equal(up.status, 201)
+  const voice = await up.json()
+  assert.deepEqual([voice.duration, voice.peaks], [4200, [0, 50, 100]])
+  assert.deepEqual((await (await upload(a.token, webm, { type: 'audio/webm', peaks: '1,999,<b>' })).json()).peaks, []) // forme invalide : ignorée
+
+  // Un vocal part seul ; reçu en direct, avec aperçu
+  assert.equal((await emitAck(sa, 'send_message', { conversationId: conv.id, content: 'texte', attachmentId: voice.id })).ok, false)
+  const got = waitFor(sb, 'new_message')
+  const sent = await emitAck(sa, 'send_message', { conversationId: conv.id, content: '', attachmentId: voice.id })
+  assert.equal(sent.ok, true)
+  assert.deepEqual((await got).voice, { id: voice.id, duration: 4200, peaks: [0, 50, 100], available: true })
+  assert.equal(sent.message.attachment, null)
+  const last = (await call('GET', '/conversations', { token: b.token })).data.find(c => c.id === conv.id).last_message
+  assert.deepEqual([last.has_voice, last.has_attachment], [true, false])
+  const answer = await emitAck(sb, 'send_message', { conversationId: conv.id, content: 'ok', replyTo: sent.message.id })
+  assert.deepEqual([answer.message.reply_to.has_voice, answer.message.reply_to.has_attachment], [true, false])
+  assert.equal((await call('PATCH', `/messages/${sent.message.id}`, { token: a.token, body: { content: 'x' } })).status, 400)
+
+  // Écoute : membres seulement, avec le bon type
+  const heard = await file(b.token, voice.id)
+  assert.equal(heard.status, 200)
+  assert.equal(heard.headers.get('content-type'), 'audio/mp4')
+  assert.deepEqual(Buffer.from(await heard.arrayBuffer()), mp4)
+  assert.equal((await file(out.token, voice.id)).status, 404)
+  assert.equal((await file(null, voice.id)).status, 401)
+
+  // Signalement, puis suppression : le fichier disparaît
+  assert.equal((await call('POST', '/reports', { token: b.token, body: { messageId: sent.message.id, reason: 'autre' } })).status, 201)
+  assert.equal((await call('DELETE', `/messages/${sent.message.id}`, { token: a.token })).status, 200)
+  assert.equal((await file(b.token, voice.id)).status, 410)
+  const gone = (await call('GET', `/messages/${conv.id}`, { token: b.token })).data.messages.find(m => m.id === sent.message.id)
+  assert.equal(gone.voice, null)
+})

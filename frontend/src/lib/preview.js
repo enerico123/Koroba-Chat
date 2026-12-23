@@ -1,5 +1,5 @@
 // Nom court de ce que contient un message sans texte (message complet, message cité ou dernier message)
-export const mediaLabel = (m) => (m.attachment || m.has_attachment ? '📷 Photo' : m.gif || m.has_gif ? 'GIF' : '')
+export const mediaLabel = (m) => (m.attachment || m.has_attachment ? '📷 Photo' : m.gif || m.has_gif ? 'GIF' : m.voice || m.has_voice ? '🎤 Message vocal' : '')
 
 // Texte d'aperçu du dernier message dans la liste des conversations.
 export const previewText = (conversation, meId, blockedIds) => {

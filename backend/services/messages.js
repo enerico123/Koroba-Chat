@@ -2,7 +2,7 @@ const { run, get, all } = require('./db')
 const { isMember } = require('./membership')
 const { cleanMessage, parseId } = require('./validate')
 const { getReactions } = require('./reactions')
-const { expireForMessage } = require('./attachments')
+const { expireForMessage, shapeVoice } = require('./attachments')
 const { isBlockedEitherWay } = require('./blocks')
 const { cleanGif, parseGif } = require('./gifs')
 
@@ -12,8 +12,9 @@ const SELECT_MESSAGES = `
          u.username, u.avatar_v AS u_avatar_v,
          r.id AS r_id, r.sender_id AS r_sender_id, ru.username AS r_username,
          substr(r.content, 1, 200) AS r_content, r.is_deleted AS r_deleted, r.type AS r_type,
-         EXISTS(SELECT 1 FROM attachments WHERE message_id = r.id) AS r_att, r.gif IS NOT NULL AS r_gif,
-         a.id AS a_id, a.width AS a_w, a.height AS a_h, a.available AS a_ok
+         (SELECT kind FROM attachments WHERE message_id = r.id) AS r_att, r.gif IS NOT NULL AS r_gif,
+         a.id AS a_id, a.width AS a_w, a.height AS a_h, a.available AS a_ok,
+         a.kind AS a_kind, a.duration AS a_duration, a.peaks AS a_peaks
   FROM messages m
   JOIN users u ON u.id = m.sender_id
   LEFT JOIN messages r ON r.id = m.reply_to
@@ -35,7 +36,10 @@ const shapeMessage = (row) => ({
   edited_at: row.edited_at,
   is_deleted: !!row.is_deleted,
   // Photo jointe : available = false quand elle a été supprimée (quota dépassé)
-  attachment: row.a_id && !row.is_deleted ? { id: row.a_id, width: row.a_w, height: row.a_h, available: !!row.a_ok } : null,
+  attachment: row.a_id && row.a_kind === 'photo' && !row.is_deleted ? { id: row.a_id, width: row.a_w, height: row.a_h, available: !!row.a_ok } : null,
+  voice: row.a_id && row.a_kind === 'voice' && !row.is_deleted
+    ? shapeVoice({ id: row.a_id, duration: row.a_duration, peaks: row.a_peaks, available: row.a_ok })
+    : null,
   gif: row.is_deleted ? null : parseGif(row.gif),
   reactions: [], // rempli par withReactions()
   reply_to: row.r_id
@@ -45,7 +49,8 @@ const shapeMessage = (row) => ({
         username: row.r_username,
         content: row.r_deleted ? null : row.r_content,
         is_deleted: !!row.r_deleted,
-        has_attachment: !!row.r_att,
+        has_attachment: row.r_att === 'photo',
+        has_voice: row.r_att === 'voice',
         has_gif: !!row.r_gif
       }
     : null
@@ -129,7 +134,7 @@ const createMessage = async ({ conversationId, senderId, content, replyTo = null
 
   // Une photo peut partir sans texte
   const attId = attachmentId === null || attachmentId === undefined ? null : parseId(attachmentId)
-  if (attachmentId !== null && attachmentId !== undefined && !attId) throw new HttpError(400, 'Photo invalide')
+  if (attachmentId !== null && attachmentId !== undefined && !attId) throw new HttpError(400, 'Fichier invalide')
   // Un GIF part toujours seul : ni texte, ni photo
   const gifData = gif === null || gif === undefined ? null : cleanGif(gif)
   if (gif !== null && gif !== undefined && !gifData) throw new HttpError(400, 'GIF invalide')
@@ -168,10 +173,11 @@ const createMessage = async ({ conversationId, senderId, content, replyTo = null
 
   // La photo doit avoir été envoyée par moi, dans cette conversation, et ne pas être déjà utilisée ni supprimée
   if (attId) {
-    const att = await get('SELECT conversation_id, uploader_id, message_id, available FROM attachments WHERE id = ?', [attId])
+    const att = await get('SELECT conversation_id, uploader_id, message_id, available, kind FROM attachments WHERE id = ?', [attId])
     if (!att || att.uploader_id !== senderId || att.conversation_id !== convId || att.message_id || !att.available) {
-      throw new HttpError(400, 'Photo introuvable ou expirée : renvoie-la')
+      throw new HttpError(400, 'Fichier introuvable ou expiré : renvoie-le')
     }
+    if (att.kind === 'voice' && !blank) throw new HttpError(400, 'Un vocal part seul, sans texte')
   }
 
   let inserted
@@ -193,7 +199,7 @@ const createMessage = async ({ conversationId, senderId, content, replyTo = null
     const linked = await run('UPDATE attachments SET message_id = ? WHERE id = ? AND message_id IS NULL', [inserted.lastID, attId])
     if (linked.changes === 0) { // la même photo a été utilisée par un autre envoi simultané
       await run('DELETE FROM messages WHERE id = ?', [inserted.lastID])
-      throw new HttpError(400, 'Photo déjà utilisée')
+      throw new HttpError(400, 'Fichier déjà utilisé')
     }
   }
 
@@ -236,6 +242,7 @@ const editMessage = async ({ messageId, userId, content }) => {
   const row = await loadForChange(messageId, userId)
   if (row.sender_id !== userId) throw new HttpError(403, 'Tu ne peux modifier que tes propres messages')
   if (row.gif) throw new HttpError(400, 'Un GIF ne se modifie pas')
+  if (await get("SELECT id FROM attachments WHERE message_id = ? AND kind = 'voice'", [row.id])) throw new HttpError(400, 'Un vocal ne se modifie pas')
   const text = cleanMessage(content)
   if (!text) throw new HttpError(400, 'Message vide ou trop long')
   await run('UPDATE messages SET content = ?, edited_at = CURRENT_TIMESTAMP WHERE id = ?', [text, row.id])

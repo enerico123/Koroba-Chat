@@ -4,6 +4,7 @@ import { mediaLabel } from '../lib/preview'
 import { formatHour, parseServerDate } from '../lib/format'
 import Photo from './Photo'
 import Gif from './Gif'
+import VoiceMessage from './VoiceMessage'
 import ReportModal from './ReportModal'
 import ConfirmModal from './ConfirmModal'
 import MessageMenu from './MessageMenu'
@@ -66,12 +67,12 @@ function Message({ message, mine, meId, first, last, fresh, withAvatar, showSend
 
   const deleted = message.is_deleted
   const quote = message.reply_to
-  const bigEmoji = !deleted && !quote && !message.attachment && !message.gif && BIG_EMOJI_RE.test(message.content || '')
+  const bigEmoji = !deleted && !quote && !message.attachment && !message.gif && !message.voice && BIG_EMOJI_RE.test(message.content || '')
 
   const items = [
     { label: 'Répondre', icon: <CornerUpLeft size={16} />, onClick: () => onReply(message) },
     message.content && { label: 'Copier le texte', icon: <Copy size={16} />, onClick: () => navigator.clipboard?.writeText(message.content) },
-    mine && !message.gif && { label: 'Modifier', icon: <Pencil size={16} />, onClick: () => onEdit(message) },
+    mine && !message.gif && !message.voice && { label: 'Modifier', icon: <Pencil size={16} />, onClick: () => onEdit(message) },
     !mine && !message.local && { label: 'Signaler', icon: <Flag size={16} />, onClick: () => setReporting(true) },
     !mine && !message.local && { label: `Bloquer ${message.username}`, icon: <Ban size={16} />, danger: true, onClick: () => setBlocking(true) },
     canDelete && { label: 'Supprimer', icon: <Trash2 size={16} />, danger: true, onClick: () => onDelete(message) }
@@ -109,7 +110,7 @@ function Message({ message, mine, meId, first, last, fresh, withAvatar, showSend
         {showSender && <span className="msg-sender">{message.username}</span>}
         <div className="msg-line">
           {mine && actions}
-          <div className={`msg-bubble ${deleted ? 'deleted' : ''} ${!deleted && (message.attachment || message.gif) ? 'has-photo' : ''} ${bigEmoji ? 'big-emoji' : ''} ${!deleted && message.gif && !quote ? 'gif-only' : ''}`} {...press} onClick={onBubbleClick}
+          <div className={`msg-bubble ${deleted ? 'deleted' : ''} ${!deleted && (message.attachment || message.gif) ? 'has-photo' : ''} ${bigEmoji ? 'big-emoji' : ''} ${!deleted && message.gif && !quote ? 'gif-only' : ''} ${!deleted && message.voice ? 'has-voice' : ''}`} {...press} onClick={onBubbleClick}
                title={date ? date.toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' }) : undefined}>
             {quote && !deleted && (
               <button className="msg-quote" onClick={() => onJump(quote.id)}>
@@ -122,6 +123,7 @@ function Message({ message, mine, meId, first, last, fresh, withAvatar, showSend
               : (<>
                   {message.attachment && <Photo attachment={message.attachment} />}
                   {message.gif && <Gif gif={message.gif} />}
+                  {message.voice && <VoiceMessage voice={message.voice} />}
                   {message.content ? <span className="msg-text">{renderText(message.content)}</span> : null}
                 </>)}
             {heartPop && <span className="heart-pop" aria-hidden="true">❤️</span>}
