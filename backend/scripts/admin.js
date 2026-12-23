@@ -64,7 +64,7 @@ const commands = {
     if (rows.length === 0) return console.log('Aucun signalement en attente.')
     for (const r of rows) {
       console.log(`#${r.id}  ${r.created_at}  ${r.reporter} a signalé ${r.reported} (compte #${r.reported_user_id})  motif : ${r.reason}`)
-      console.log(`     « ${(r.message_content || '(vide)').slice(0, 200)} »${r.has_photo ? '  [photo]' : ''}${r.details ? `\n     précision : ${r.details}` : ''}`)
+      console.log(`     « ${(r.message_content || '(vide)').slice(0, 200)} »${r.has_photo ? '  [photo]' : ''}${r.gif_url ? `\n     GIF : ${r.gif_url}` : ''}${r.details ? `\n     précision : ${r.details}` : ''}`)
     }
     console.log(`\n${rows.length} en attente. Traiter : « reports resolve <n°> » ; supprimer le compte : « delete-user <pseudo> ».`)
   },

@@ -53,7 +53,7 @@ export default function Chat() {
   const onReact = useCallback((message, emoji) => react(message.id, emoji), [react])
   const cancelContext = useCallback(() => { setReplyTo(null); setEditing(null) }, [])
   const editLast = useCallback(() => {
-    const mine = [...messages].reverse().find(m => m.sender_id === me.id && m.type === 'text' && !m.is_deleted && !m.local)
+    const mine = [...messages].reverse().find(m => m.sender_id === me.id && m.type === 'text' && !m.gif && !m.is_deleted && !m.local)
     if (mine) startEdit(mine)
   }, [messages, me.id, startEdit])
 
@@ -135,8 +135,8 @@ export default function Chat() {
       ) : (
       <Composer key={`composer-${active.id}`} replyTo={replyTo} editing={editing} onCancelContext={cancelContext} onEditLast={editLast}
                 conversationId={active.id}
-                onSend={async (text, photo) => {
-                  const result = await send(text, replyTo, photo)
+                onSend={async (text, photo, gif) => {
+                  const result = await send(text, replyTo, photo, gif)
                   if (result.ok) setReplyTo(null)
                   return result
                 }}

@@ -29,6 +29,13 @@ export function AppProvider({ session, onLogout, onToken, children }) {
   const conversationsState = useConversations(api, socket, session.userId)
   const blocksState = useBlocks(api, socket)
   const presence = usePresence(socket)
+  // Clé Giphy (null : les GIFs ne sont pas activés sur ce serveur, on ne les propose pas)
+  const [gifKey, setGifKey] = useState(null)
+  useEffect(() => {
+    let alive = true
+    api.get('/gifs/config').then((c) => alive && setGifKey(c.apiKey)).catch(() => {})
+    return () => { alive = false }
+  }, [api, connected]) // relu à chaque reconnexion : pas besoin de recharger l'appli après l'activation
   // Message à afficher après un clic sur un résultat de recherche (la conversation s'ouvre, puis on y saute)
   const [focusTarget, setFocusTarget] = useState(null)
   const { setActiveId } = conversationsState
@@ -84,8 +91,8 @@ export function AppProvider({ session, onLogout, onToken, children }) {
   }, [api, session.userId])
 
   const value = useMemo(
-    () => ({ api, socket, connected, me, setMe, onLogout: logout, refreshToken: onToken, ...outboxState, subscribeDelivered, avatarVersions, setAvatarVersion, presence, focusTarget, openMessage, clearFocusTarget, ...typing, ...conversationsState, ...blocksState }),
-    [api, socket, connected, me, logout, onToken, outboxState, subscribeDelivered, avatarVersions, setAvatarVersion, presence, focusTarget, openMessage, clearFocusTarget, typing, conversationsState, blocksState]
+    () => ({ api, socket, connected, me, setMe, gifKey, onLogout: logout, refreshToken: onToken, ...outboxState, subscribeDelivered, avatarVersions, setAvatarVersion, presence, focusTarget, openMessage, clearFocusTarget, ...typing, ...conversationsState, ...blocksState }),
+    [api, socket, connected, me, gifKey, logout, onToken, outboxState, subscribeDelivered, avatarVersions, setAvatarVersion, presence, focusTarget, openMessage, clearFocusTarget, typing, conversationsState, blocksState]
   )
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>

@@ -64,7 +64,7 @@ before(async () => {
     cwd: path.join(__dirname, '..'),
     env: {
       ...process.env, PORT, DB_PATH: path.join(tmpDir, 'test.db'), JWT_SECRET: 'test-secret',
-      PUSH_LOG_FILE: path.join(tmpDir, 'push.log'), SESSION_CHECK_MS: '400', GOOGLE_CLIENT_ID: 'test-client-id.apps.googleusercontent.com', LOGIN_RATE_MAX: '5', SUPPORT_EMAIL: 'contact@koroba.test', MAIL_LOG_FILE: path.join(tmpDir, 'mail.log'), APP_URL: 'https://koroba.test', FORGOT_RATE_MAX: '100', PASSWORD_RATE_MAX: '1000', ATTACHMENTS_MAX_MB: '1',  REGISTER_RATE_MAX: '1000', API_RATE_MAX: '100000'
+      PUSH_LOG_FILE: path.join(tmpDir, 'push.log'), SESSION_CHECK_MS: '400', GOOGLE_CLIENT_ID: 'test-client-id.apps.googleusercontent.com', LOGIN_RATE_MAX: '5', SUPPORT_EMAIL: 'contact@koroba.test', GIPHY_API_KEY: 'test-giphy', MAIL_LOG_FILE: path.join(tmpDir, 'mail.log'), APP_URL: 'https://koroba.test', FORGOT_RATE_MAX: '100', PASSWORD_RATE_MAX: '1000', ATTACHMENTS_MAX_MB: '1',  REGISTER_RATE_MAX: '1000', API_RATE_MAX: '100000'
     }
   })
   await new Promise((resolve, reject) => {
@@ -1404,4 +1404,54 @@ test("messages : la version de l'avatar de l'auteur accompagne chaque message", 
   const { avatar_v } = await put.json()
   const page = (await call('GET', `/messages/${conv.id}`, { token: b.token })).data
   assert.equal(page.messages.at(-1).sender_avatar_v, avatar_v)
+})
+
+test('GIFs : envoi, adresses Giphy uniquement, aperçus, signalement, suppression', async () => {
+  const a = await register('gif_a')
+  const b = await register('gif_b')
+  assert.equal((await call('GET', '/gifs/config')).status, 401)
+  assert.deepEqual((await call('GET', '/gifs/config', { token: a.token })).data, { apiKey: 'test-giphy' })
+  const dm = (await call('POST', '/conversations', { token: a.token, body: { is_group: false, members: [b.userId] } })).data
+  const sa = await connect(a.token)
+  const sb = await connect(b.token)
+  const gif = { id: 'abc123', url: 'https://media1.giphy.com/media/v1.Y2lk/abc123/200.webp?cid=xyz&rid=200.webp', width: 356, height: 200 }
+  const send = (body) => emitAck(sa, 'send_message', { conversationId: dm.id, content: '', ...body })
+
+  // Refusés : autre site, http, faux domaine, tailles absurdes, GIF accompagné d'un texte
+  for (const bad of [
+    'oups', {}, { ...gif, url: 'https://evil.example/x.webp' }, { ...gif, url: 'http://media1.giphy.com/x.webp' },
+    { ...gif, url: 'https://media1.giphy.com.evil.example/x.webp' }, { ...gif, url: 'https://media1.giphy.com@evil.example/x.webp' },
+    { ...gif, url: 'javascript:alert(1)' }, { ...gif, width: 0 }, { ...gif, height: '200' }, { ...gif, id: '../x' }
+  ]) assert.equal((await send({ gif: bad })).error, 'GIF invalide', JSON.stringify(bad))
+  assert.equal((await send({ gif, content: 'coucou' })).ok, false)
+  assert.equal((await send({})).ok, false) // sans GIF, un message vide reste refusé
+
+  // Envoi : reçu en direct, présent dans l'historique et dans l'aperçu ; les champs en trop sont ignorés
+  const got = waitFor(sb, 'new_message')
+  const sent = await send({ gif: { ...gif, extra: 'x' } })
+  assert.equal(sent.ok, true)
+  assert.deepEqual((await got).gif, gif)
+  const history = async () => (await call('GET', `/messages/${dm.id}`, { token: b.token })).data.messages
+  assert.deepEqual((await history()).at(-1).gif, gif)
+  const last = async () => (await call('GET', '/conversations', { token: b.token })).data.find(c => c.id === dm.id).last_message
+  assert.equal((await last()).has_gif, true)
+
+  // Répondre à un GIF ; un GIF ne se modifie pas
+  const answer = await emitAck(sb, 'send_message', { conversationId: dm.id, content: 'mdr', replyTo: sent.message.id })
+  assert.equal(answer.message.reply_to.has_gif, true)
+  assert.equal((await call('PATCH', `/messages/${sent.message.id}`, { token: a.token, body: { content: 'texte' } })).status, 400)
+
+  // Signalement : l'adresse du GIF est conservée, même après la suppression du message
+  assert.equal((await call('POST', '/reports', { token: b.token, body: { messageId: sent.message.id, reason: 'inapproprie' } })).status, 201)
+  assert.equal((await call('DELETE', `/messages/${sent.message.id}`, { token: a.token })).status, 200)
+  const deleted = (await history()).find(m => m.id === sent.message.id)
+  assert.equal(deleted.is_deleted, true)
+  assert.equal(deleted.gif, null)
+  const sqlite3 = require('sqlite3')
+  const read = (sql) => new Promise((resolve, reject) => {
+    const conn = new sqlite3.Database(path.join(tmpDir, 'test.db'), sqlite3.OPEN_READONLY)
+    conn.get(sql, [sent.message.id], (err, r) => { conn.close(); err ? reject(err) : resolve(r) })
+  })
+  assert.equal((await read('SELECT gif_url FROM reports WHERE message_id = ?')).gif_url, gif.url)
+  assert.equal((await read('SELECT gif FROM messages WHERE id = ?')).gif, null)
 })

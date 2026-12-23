@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, Check, CornerUpLeft, Pencil, Plus, Smile, X } from 'lucide-react'
+import { ArrowUp, Check, CornerUpLeft, Pencil, Image, ImagePlay, Plus, Smile, X } from 'lucide-react'
 import { useApp } from '../state/AppContext'
 import { photoToUpload } from '../lib/image'
+import { mediaLabel } from '../lib/preview'
 import EmojiPicker from './EmojiPicker'
+import GifPicker from './GifPicker'
+import MessageMenu from './MessageMenu'
 import Popover from './Popover'
 import { useIsTouch } from '../hooks/useMediaQuery'
 import './Composer.css'
@@ -15,7 +18,10 @@ export default function Composer({ conversationId, onSend, onTyping, replyTo, ed
   const [text, setText] = useState('')
   const [error, setError] = useState(null)
   const [showEmoji, setShowEmoji] = useState(false)
-  const { api } = useApp()
+  const { api, gifKey } = useApp()
+  const [showAdd, setShowAdd] = useState(false) // menu du « + » : photo ou GIF
+  const [showGifs, setShowGifs] = useState(false)
+  const addBtn = useRef(null)
   // Photo en préparation : { status: 'preparing' | 'uploading' | 'ready' | 'error', blob, width, height, previewUrl, id, error }
   const [photo, setPhoto] = useState(null)
   const photoInput = useRef(null)
@@ -110,6 +116,14 @@ export default function Composer({ conversationId, onSend, onTyping, replyTo, ed
     }
   }
 
+  // Un GIF part tout seul, dès qu'on le touche ; le texte en cours d'écriture reste dans le champ
+  const sendGif = async (gif) => {
+    setShowGifs(false)
+    setError(null)
+    const result = await onSend('', null, gif)
+    if (!result.ok) setError(result.error)
+  }
+
   // Insère l'emoji à la position du curseur
   const insertEmoji = (emoji) => {
     const el = ref.current
@@ -151,7 +165,7 @@ export default function Composer({ conversationId, onSend, onTyping, replyTo, ed
           {editing ? <Pencil size={16} /> : <CornerUpLeft size={16} />}
           <div className="composer-context-text">
             <strong>{editing ? 'Modifier le message' : `Réponse à ${replyTo.username}`}</strong>
-            <span>{editing ? editing.content : replyTo.content || (replyTo.attachment ? '📷 Photo' : '')}</span>
+            <span>{editing ? editing.content : replyTo.content || mediaLabel(replyTo)}</span>
           </div>
           <button className="icon-btn" onClick={cancelContext} aria-label="Annuler"><X size={17} /></button>
         </div>
@@ -175,10 +189,20 @@ export default function Composer({ conversationId, onSend, onTyping, replyTo, ed
       )}
       <div className="composer">
         <input ref={photoInput} type="file" accept="image/*" hidden onChange={choosePhoto} />
-        <button className="icon-btn composer-add glass" onClick={() => photoInput.current.click()} aria-label="Envoyer une photo" title="Envoyer une photo"
-                type="button" disabled={!!editing || photo?.status === 'preparing' || photo?.status === 'uploading'}>
+        <button className={`icon-btn composer-add glass ${showAdd ? 'open' : ''}`} ref={addBtn} type="button" onMouseDown={(e) => e.preventDefault()}
+                onClick={() => (gifKey ? setShowAdd(o => !o) : photoInput.current.click())}
+                aria-label={gifKey ? 'Ajouter une photo ou un GIF' : 'Envoyer une photo'} title={gifKey ? 'Photo ou GIF' : 'Envoyer une photo'}
+                aria-haspopup={gifKey ? 'menu' : undefined} aria-expanded={gifKey ? showAdd : undefined}
+                disabled={!!editing || photo?.status === 'preparing' || photo?.status === 'uploading'}>
           <Plus size={24} />
         </button>
+        {showAdd && (
+          <MessageMenu anchor={addBtn} side="top" onClose={() => setShowAdd(false)} items={[
+            { label: 'Photo', icon: <Image size={19} />, onClick: () => photoInput.current.click() },
+            { label: 'GIF', icon: <ImagePlay size={19} />, onClick: () => setShowGifs(true) }
+          ]} />
+        )}
+        {showGifs && <GifPicker apiKey={gifKey} onPick={sendGif} onClose={() => setShowGifs(false)} />}
         <div className="composer-field glass" ref={field}>
         <textarea ref={ref} rows={1} value={text} maxLength={MAX_LENGTH}
                   placeholder={editing ? 'Modifier le message…' : 'Écrire un message…'}

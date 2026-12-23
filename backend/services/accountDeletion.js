@@ -24,7 +24,7 @@ const announce = async (io, conversationId, actorId, content) => {
 const deleteAccount = async (io, userId) => {
   const ghost = ghostName(userId)
 
-  await run("UPDATE messages SET is_deleted = 1, content = '' WHERE sender_id = ? AND type != 'system'", [userId])
+  await run("UPDATE messages SET is_deleted = 1, content = '', gif = NULL WHERE sender_id = ? AND type != 'system'", [userId])
   await run('DELETE FROM message_reactions WHERE user_id = ?', [userId])
   await expireForUser(userId)
   await run('DELETE FROM push_subscriptions WHERE user_id = ?', [userId])
