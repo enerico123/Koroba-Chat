@@ -9,7 +9,9 @@
 .gif-grid > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .gif-grid.skeleton i { border-radius: 14px; }
 .gif-item { display: block; width: 100%; border-radius: 14px; overflow: hidden; background: var(--surface-3); transition: transform 0.25s var(--spring); }
-.gif-item img { width: 100%; height: 100%; object-fit: cover; display: block; user-select: none; -webkit-user-drag: none; -webkit-touch-callout: none; }
+/* pointer-events : le toucher va à la case ou au message, jamais à la vidéo */
+.gif-media { display: block; width: 100%; height: 100%; }
+.gif-media img, .gif-media video, .gif-media canvas { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; user-select: none; -webkit-user-drag: none; -webkit-touch-callout: none; }
 .gif-item:active { transform: scale(0.96); }
 @media (hover: hover) { .gif-item:hover { transform: scale(1.02); } }
 .gif-note { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 28px 16px; text-align: center; }

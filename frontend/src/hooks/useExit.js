@@ -14,6 +14,15 @@ export const useExit = (ref) => {
       const ghost = el.cloneNode(true)
       const fields = el.querySelectorAll('input, textarea')
       ghost.querySelectorAll('input, textarea').forEach((f, i) => { if (f.type !== 'file') f.value = fields[i].value; f.removeAttribute('name') })
+      // Une vidéo copiée serait vide : on la remplace par l'image affichée à cet instant
+      const videos = el.querySelectorAll('video')
+      ghost.querySelectorAll('video').forEach((v, i) => {
+        const canvas = document.createElement('canvas')
+        canvas.width = videos[i].videoWidth
+        canvas.height = videos[i].videoHeight
+        try { canvas.getContext('2d').drawImage(videos[i], 0, 0) } catch { /* pas encore chargée */ }
+        v.replaceWith(canvas)
+      })
       ghost.classList.add('closing')
       ghost.inert = true
       ghost.setAttribute('aria-hidden', 'true')

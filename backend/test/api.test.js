@@ -1421,7 +1421,7 @@ test('GIFs : envoi, adresses Giphy uniquement, aperçus, signalement, suppressio
   for (const bad of [
     'oups', {}, { ...gif, url: 'https://evil.example/x.webp' }, { ...gif, url: 'http://media1.giphy.com/x.webp' },
     { ...gif, url: 'https://media1.giphy.com.evil.example/x.webp' }, { ...gif, url: 'https://media1.giphy.com@evil.example/x.webp' },
-    { ...gif, url: 'javascript:alert(1)' }, { ...gif, width: 0 }, { ...gif, height: '200' }, { ...gif, id: '../x' }
+    { ...gif, url: 'javascript:alert(1)' }, { ...gif, width: 0 }, { ...gif, height: '200' }, { ...gif, id: '../x' }, { ...gif, mp4: 'https://evil.example/x.mp4' }
   ]) assert.equal((await send({ gif: bad })).error, 'GIF invalide', JSON.stringify(bad))
   assert.equal((await send({ gif, content: 'coucou' })).ok, false)
   assert.equal((await send({})).ok, false) // sans GIF, un message vide reste refusé
@@ -1435,6 +1435,10 @@ test('GIFs : envoi, adresses Giphy uniquement, aperçus, signalement, suppressio
   assert.deepEqual((await history()).at(-1).gif, gif)
   const last = async () => (await call('GET', '/conversations', { token: b.token })).data.find(c => c.id === dm.id).last_message
   assert.equal((await last()).has_gif, true)
+
+  // Avec sa version vidéo
+  const video = { ...gif, mp4: 'https://media1.giphy.com/media/v1.Y2lk/abc123/200.mp4?cid=xyz' }
+  assert.deepEqual((await send({ gif: video })).message.gif, video)
 
   // Répondre à un GIF ; un GIF ne se modifie pas
   const answer = await emitAck(sb, 'send_message', { conversationId: dm.id, content: 'mdr', replyTo: sent.message.id })

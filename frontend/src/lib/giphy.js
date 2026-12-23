@@ -12,10 +12,11 @@ const shape = (g) => {
   const tall = g.images?.fixed_width
   const sent = Number(wide?.width) >= Number(wide?.height) ? wide : tall
   const url = sent?.webp || sent?.url
-  const preview = tall?.webp || tall?.url
+  const mp4 = sent?.mp4 || undefined // absente chez quelques GIFs
+  const preview = { webp: tall?.webp || tall?.url, mp4: tall?.mp4 }
   const { width, height } = size(sent)
-  if (!url || !preview || !width || !height) return null
-  return { title: g.title || 'GIF', preview, gif: { id: g.id, url, width, height } }
+  if (!url || !preview.webp || !width || !height) return null
+  return { title: g.title || 'GIF', preview, gif: { id: g.id, url, mp4, width, height } }
 }
 
 // text vide : les tendances. Renvoie { items, next } ; next = position de la page suivante, ou null à la fin.
