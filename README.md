@@ -114,7 +114,7 @@ Toutes les routes sauf `/auth/*` demandent `Authorization: Bearer <jeton>`. Les 
 | `GET /legal/confidentialite`, `GET /legal/support` | Pages publiques (contact : `SUPPORT_EMAIL`) |
 | `GET /blocks`, `PUT /blocks/:userId`, `DELETE /blocks/:userId`, `POST /reports` | Personnes bloquées ; signaler un message |
 | `POST /attachments?conversationId=` (corps JPEG), `GET /attachments/:id` | Envoyer une photo (puis `attachmentId` dans le message) / la lire (membres seulement, 410 si supprimée) |
-| `GET /gifs/config` | Clé GIPHY (null si désactivé) ; un GIF s'envoie avec `gif: { id, url, width, height }` dans le message |
+| `GET /gifs/config` | Clé GIPHY (null si désactivé) ; un GIF s'envoie avec `gif: { id, url, mp4?, width, height }` dans le message |
 | `GET /push/key`, `POST /push/subscribe`, `POST /push/unsubscribe`, `POST /push/test` | Notifications push |
 
 ### WebSocket (socket.io)

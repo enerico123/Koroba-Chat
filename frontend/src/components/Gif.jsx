@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ImageOff } from 'lucide-react'
+import GifMedia from './GifMedia'
 import './Photo.css'
 
 // GIF d'un message, chargé directement chez Giphy
@@ -18,8 +19,8 @@ export default function Gif({ gif }) {
   }
   return (
     <div className={`photo photo-gif ${status === 'loading' ? 'photo-loading' : ''}`} style={{ aspectRatio: ratio }}>
-      <img key={attempt} src={gif.url} alt="GIF" draggable={false} referrerPolicy="no-referrer"
-           onLoad={() => setStatus('ok')} onError={() => setStatus('error')} />
+      <GifMedia key={attempt} mp4={gif.mp4} webp={gif.url} alt="GIF"
+                onLoad={() => setStatus('ok')} onError={() => setStatus('error')} />
     </div>
   )
 }

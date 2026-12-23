@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Search, X } from 'lucide-react'
 import { searchGifs } from '../lib/giphy'
 import { useIsTouch } from '../hooks/useMediaQuery'
+import GifMedia from './GifMedia'
 import Modal from './Modal'
 import './GifPicker.css'
 
@@ -94,7 +95,7 @@ export default function GifPicker({ apiKey, onPick, onClose }) {
                 {column.items.map(({ gif, title, preview }) => (
                   <button key={gif.id} type="button" className="gif-item" style={{ aspectRatio: `${gif.width} / ${gif.height}` }}
                           onClick={() => onPick(gif)} aria-label={`Envoyer : ${title}`}>
-                    <img src={preview} alt="" loading="lazy" draggable={false} referrerPolicy="no-referrer" />
+                    <GifMedia {...preview} />
                   </button>
                 ))}
               </div>
