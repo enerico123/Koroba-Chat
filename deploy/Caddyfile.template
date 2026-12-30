@@ -31,3 +31,6 @@ __SITE__ {
 		file_server
 	}
 }
+
+# Autres sites hébergés sur le même serveur (un fichier par site, absent = ignoré)
+import /etc/caddy/sites/*.caddy
